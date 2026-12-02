@@ -34,7 +34,7 @@ try {
         'python' { if (-not (Find-Python)) { Install-Winget 'Python.Python.3.13' } }
         'webview' {
             $py = Find-Python; if (-not $py) { throw 'Python not found' }
-            & $py -m pip install --user --disable-pip-version-check -r (Join-Path $App 'requirements.txt')
+            & $py -m pip install --user --disable-pip-version-check --no-cache-dir -r (Join-Path $App 'requirements.txt')  # no cache: setup cannot follow a junctioned pip cache (WinError 448)
             if ($LASTEXITCODE -ne 0) { throw 'pip failed' }
         }
         'ffmpeg' { if (-not (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) { Install-Winget 'Gyan.FFmpeg' } }
