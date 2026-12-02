@@ -825,7 +825,7 @@
 "YouTube: {}": "YouTube: {}",
 "conectado": "conectado",
 "Exportar engine": "Exportar motor",
-"Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar engine": "Crea un paquete .zip de este canal (skill + motor, sin episodios) que otra persona importa en Nuevo canal › Importar motor",
+"Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar um canal pronto": "Crea un paquete .zip de este canal (skill + motor, sin episodios) que otra persona importa en Nuevo canal › Importar un canal listo",
 "{} na fila.": "{} en la cola.",
 "O primeiro começa quando o canal estiver livre.": "El primero empieza cuando el canal esté libre.",
 "Fila vazia.": "Cola vacía.",

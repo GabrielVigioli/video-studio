@@ -350,7 +350,7 @@ const H = {
   },
   model(st, e) { st.nodes.get('claude').model = e.model; if (isCur(st)) $('#model').value = e.model; },
   user(st, e) { addMsg(st, md(e.text), 'msg user' + (e.hist ? ' hist' : '')); },
-  attached(st, e) { addMsg(st, `Conversa aberta de ${esc(e.cwd)}. As mensagens mais claras abaixo são o fim dela.`, 'sep'); },
+  attached(st, e) { addMsg(st, esc(I18N.t(`Conversa aberta de ${e.cwd.split(/[\\/]/).filter(Boolean).pop()}. As mensagens mais claras abaixo são o fim dela.`)), 'sep'); },
   text(st, e) {
     const n = nodeOf(st, e.agent);
     if (n.id === 'claude') {

@@ -20,15 +20,20 @@
   for (const [k, v] of Object.entries(D)) {
     if (!k.includes('{}')) { exact.set(k, v); continue; }
     const parts = k.split('{}');
-    pats.push({ re: new RegExp('^' + parts.map(reEsc).join('(.*?)') + '$', 's'), v, lit: parts.reduce((a, b) => b.length > a.length ? b : a) });
+    pats.push({ re: new RegExp('^' + parts.map(reEsc).join('(.*?)') + '$', 's'), v, lit: parts.reduce((a, b) => b.length > a.length ? b : a),
+                loose: parts.every(x => x.trim().length <= 3) });  // "{} de {}": its " de " alone does not prove a match
   }
   const one = (t, deep) => {  // whole-string match: exact, then a "{}" pattern
     let out = exact.get(t);
-    if (out === undefined && t.endsWith(':') && exact.has(t.slice(0, -1))) out = exact.get(t.slice(0, -1)) + ':';
+    if (out === undefined && /[:.]$/.test(t) && exact.has(t.slice(0, -1))) out = exact.get(t.slice(0, -1)) + t.slice(-1);  // "Análise.", "Roteiro:"
     if (out === undefined && deep < 2) for (const p of pats) {
       if (!t.includes(p.lit)) continue;
       const m = t.match(p.re);
-      if (m) { let i = 1; out = p.v.replace(/\{\}/g, () => { const g = m[i++] || ''; return tr(g, deep + 1)?.trim() ?? g; }); break; }
+      if (!m) continue;
+      const g = m.slice(1).map(x => [x, tr(x, deep + 1)?.trim()]);
+      // a loose pattern takes only numbers or translated parts, so a Portuguese sentence with a " de " is not half-translated
+      if (p.loose && g.some(([x, y]) => y == null && /[A-Za-zÀ-ú]/.test(x))) continue;
+      let i = 0; out = p.v.replace(/\{\}/g, () => { const [x, y] = g[i++] || ['']; return y ?? x; }); break;
     }
     return out;
   };

@@ -865,7 +865,7 @@
 "YouTube: {}": "YouTube: {}",
 "conectado": "connected",
 "Exportar engine": "Export engine",
-"Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar engine": "Makes a .zip pack of this channel (skill + engine, no episodes) that someone else imports in New channel › Import engine",
+"Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar um canal pronto": "Makes a .zip pack of this channel (skill + engine, no episodes) that someone else imports in New channel › Import a ready channel",
 "{} na fila.": "{} queued.",
 "O primeiro começa quando o canal estiver livre.": "The first one starts when the channel is free.",
 "Fila vazia.": "Queue empty.",

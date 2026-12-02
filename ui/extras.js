@@ -236,7 +236,7 @@ function paintTools() {
     tools.innerHTML = `<div class="ch-bar"><span>Automação <button class="pick" data-tool="mode" title="Quanto o Claude faz sozinho neste canal"></button></span>
         <span>YouTube <button class="pick" data-tool="yt"></button></span>
         <button class="link" data-tool="hunt" title="Abre a página Ideias: vídeos do nicho que fizeram muito mais views que a média do próprio canal">Caçar ideias</button>
-        <span class="ch-more">${moreMenu('chbar', mItem('data-tool="export" title="Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar engine"', 'Exportar canal')
+        <span class="ch-more">${moreMenu('chbar', mItem('data-tool="export" title="Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar um canal pronto"', 'Exportar canal')
           + '<hr>' + mItem('data-tool="del"', 'Excluir canal', 'danger'))}</span></div>
       <details class="qline"><summary>Fila <span class="qn tabn"></span></summary><div class="qbox"></div><p class="q-note"></p></details>`;
     toolsQ = qBox(tools.querySelector('.qbox'), ch, q => { tools.querySelector('.qn').textContent = q.length || ''; });

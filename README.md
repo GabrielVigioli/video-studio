@@ -7,95 +7,111 @@
 **A desktop studio for making YouTube videos, vertical Shorts and horizontal long-form, with Claude Code.**
 One channel per series, one conversation per episode, and you approve every step.
 
-<img src="docs/screenshots/overview.png" alt="An episode in Video Studio: the final video, its YouTube title and description, the five steps and the Claude chat" width="100%">
+<img src="docs/screenshots/overview.png" alt="An episode in Video Studio: the test video, what happens now, the six steps and the Claude chat" width="100%">
 
 </div>
 
 ---
 
 Video Studio is a small Windows app that sits on top of [Claude Code](https://claude.com/claude-code).
-You talk to Claude in a chat panel. Claude writes the script, makes the voice, renders the test and the final video with your own pipeline.
+You talk to Claude in a chat panel. Claude writes the script, makes the voice, and renders the test and the final video with your own pipeline.
 The app shows where each episode is, puts every file on screen, and stops at the points where your OK is needed.
 
 It is the **skeleton**: the app, its UI and the flow that turns references into a new channel.
-It ships with **no video engine**. Your channels bring their own (Blender, Remotion, ffmpeg, anything Claude Code can run), described in a Claude Code skill.
+It ships with **one small example engine** and no others. Your channels bring their own (Blender, Remotion, ffmpeg, anything Claude Code can run), described in a Claude Code skill.
 
-> The interface speaks **English, Português and Español**: it starts in the language of your Windows, you change it at the bottom of the sidebar, and Claude answers in it too. The screenshots show the English UI on the built-in example channel; the chat text is a sample.
+> The interface speaks **English, Português and Español**. It starts in the language of your Windows; change it at the bottom of the sidebar, and Claude answers in it too.
+
+## What it makes
+
+The screenshots show **How It's Built**, a channel of 3D cutaway Shorts ("How a hole becomes a nuclear bunker"). Five of its videos:
+
+<img src="docs/screenshots/showcase.jpg" alt="Frames from five How It's Built Shorts: a bunker, a dam, a gold mine, a car engine and a building" width="100%">
+
+To be clear about what you get:
+
+- **How It's Built runs on the author's own Blender engine, which is not in this repo.** Video Studio drove it: chat, approvals, review notes, delivery. The 3D comes from the engine.
+- **The example channel (*Starter*) is what works out of the box.** It makes narrated fact Shorts from free-licensed pictures, the free Windows voice, captions and ffmpeg. It needs no API key and no 3D, and it takes a few minutes. Its files are in [`examples/starter/`](examples/starter/), a model for your own engines.
+- **A new channel gets a new engine written by Claude** from your references. How good it is depends on the style, the tools on your PC, and the rounds of notes you give it.
 
 ## Highlights
 
 - **Channels, not projects.** Each series is a channel with its own skill, folder and episode list. Drag channels in the sidebar to put them in your order.
-- **Make a channel from references.** Paste YouTube links, local mp4s or a prompt. Claude studies the style, writes a style report for you to approve, then writes the channel's skill.
-- **One Claude session per episode.** Headless `claude -p` runs in the background. You can close the tab and come back; the conversation is kept.
-- **Five clear steps.** Idea, Script, Voice, Test, Final. The script and the final test wait for your approval. Nothing renders before the script is OK.
-- **Every file in view.** Scripts, voice takes, music, SFX, stills, tests and finals appear as nodes as soon as they land on disk.
+- **Make a channel from references.** Paste YouTube links, local mp4s or a description. Claude studies the style, writes a style report for you to approve, then writes the channel's skill.
+- **One Claude session per episode.** Headless `claude -p` runs in the background. Close the tab and come back; the conversation is kept. Open episodes of several channels in tabs.
+- **Six clear steps.** Idea, Script, Voice, Test, Final, Posting. Nothing renders before the script is OK.
+- **Automation per channel.** *Review* (you approve the script and the test), *Mixed* (you approve only the script; the rest runs and posts on a schedule) or *Automatic* (nothing waits for you). Set the posting times for the last two.
 - **Review on the frame.** Watch a test, click the picture to pin a note to that frame, and send all notes to Claude in one message.
-- **A timeline that reads the episode.** Scenes, beats, words, sound effects, voice, music and your notes on one ruler, plus a mixer.
-- **Post to YouTube from the app.** Upload a delivered episode with its title and description, now or scheduled, and see its views and average watch percentage on the episode.
-- **An episode queue.** List topics; each one starts when the channel is free and stops at its script for your OK.
-- **Share a channel.** **Export engine** packs a channel's skill and engine (no episodes) into a zip anyone can import.
-- **Deliveries in one place.** Every final video from every channel in one grid, with the folder one click away.
-- **Plan usage at a glance.** The 5-hour and weekly Claude limits sit in the sidebar.
+- **A timeline that reads the episode.** Scenes, beats, words, pace, voice, SFX, music, checks and your notes on one ruler, plus a mixer.
+- **Ideas.** Search YouTube for videos in your niche that got far more views than their channel's average, and queue the topics you like.
+- **Post to YouTube from the app.** Upload a delivered episode with its title, description, tags and thumbnail, now or scheduled. See its numbers on the episode, and each channel's analytics on its **Analytics** tab.
+- **Setup that fixes itself.** The **Setup** page checks the programs, the Claude login and each channel's keys, with a button for each missing piece.
+- **Plan usage at a glance.** The 5-hour and weekly Claude limits are one click away in the sidebar.
 - **Permission requests in the app.** When Claude needs to run something outside its allow list, the request shows in the chat for you to accept or deny.
+- **Share a channel.** **Export channel** packs a channel's skill and engine (no episodes) into a zip anyone can import.
 
 ## A tour
 
 ### Episodes
 
 Each channel opens on its episodes: what is in progress, what is delivered, and the next step for each one.
+The bar above the list sets the channel's **Automation** and **YouTube** account, and **Find ideas** opens the idea search. **Queue** holds topics that start on their own when the channel is free.
 The chat on the right is the channel's Claude. Ask for a new episode there, or press **New episode**.
 
-<img src="docs/screenshots/episodes.png" alt="Channel page with episode cards and the chat" width="100%">
+<img src="docs/screenshots/episodes.png" alt="Channel page with the automation bar, the queue, episode cards and the chat" width="100%">
 
 ### Overview
 
-Open an episode to see its video, the YouTube title and description, what is happening now, and the five steps.
-The step strip at the top marks what is done and what waits for you.
-
-### Advanced
-
-**Advanced** opens the full pipeline: eleven stages and a graph of every file the episode made, grouped by kind, with each try and its time.
-Click a node to see its log, play it or open its folder.
-
-<img src="docs/screenshots/advanced.png" alt="Advanced view: the stage strip and the graph of an episode's files" width="100%">
+Open an episode to see its newest video, the YouTube title and description, what happens now, and the six steps.
+The step strip at the top marks what is done and what waits for you. Click a step to see its files: script versions, voice takes, stills, tests and finals.
 
 ### Review
 
 **Review** opens a test or a final in the editor.
-Click the video to drop a note on that frame, draw on it, and check the timeline below: scenes, beats, speech, SFX, voice and music.
+Click the video to drop a note on that frame, draw on it, and read the timeline below.
 **Send to Claude** sends the open notes as one message, with the frame and the line of script each note belongs to.
+
+<img src="docs/screenshots/review.png" alt="Review editor: the video, two open notes, and the timeline with scenes, beats, speech, pace, voice, SFX, music, checks and notes" width="100%">
 
 The editor also checks the video for you:
 
-- **Checks** marks black frames, frozen picture, silences and the loudness (YouTube plays Shorts at about -14 LUFS). It also marks a slow hook, fast speech and long shots. Click a mark to turn it into a note.
-- **Pace** shows the words per second of each beat. Shots longer than 4 s are drawn in red.
+- **Checks** marks black frames, frozen picture, silences and the loudness (YouTube plays Shorts at about -14 LUFS). It also marks a slow hook, fast speech and shots held too long. Click a mark to turn it into a note.
+- **Pace** shows the words per second of each beat.
 - **Compare** puts another version beside the open one, or under a wipe, synced by the speech. A note follows its words to a newer version, which asks you whether it is fixed there.
-- **Player preview** (the phone button) draws the YouTube Shorts buttons and texts over a vertical video, or YouTube's player title and controls over a horizontal one. The safe-zone button shades the matching blocked areas. Each video sets its own shape, so one channel can mix 9:16 and 16:9.
+- **Player preview** (the phone button) draws the YouTube Shorts buttons and texts over a vertical video, or YouTube's player over a horizontal one. The safe-zone button shades the blocked areas. Each video sets its own shape, so one channel can mix 9:16 and 16:9.
 - **Music lane**: click it to turn the music up or down (heard at once, sent as a note) or to write a note about the music at that instant.
 - **Retention** shows YouTube's audience retention curve on a posted final.
-- **Render frame** asks the engine to render the current instant and opens it as a loose frame, when the engine offers it (see [engine commands](#engine-packs)).
+- **Render frame** asks the engine to render the current instant, when the engine offers it (see [engine commands](#engine-packs)).
+- Keys: **Space** plays, the arrows step frame by frame, **I** and **O** mark a range, **Z** zooms, **?** lists every shortcut.
 
-<img src="docs/screenshots/review.png" alt="Review editor: video with notes, the notes list and the multi-lane timeline" width="100%">
+### Production
 
-### Deliveries
+**Production** lists every episode of every channel in three tabs: **In production**, **Ready to post** and **On YouTube**. Filter by channel, search, or open the deliveries folder.
+Delivered files stay in the episode folders; the deliveries folder links to them, so they take no extra space.
 
-**Deliveries** collects the final videos of all channels. The files stay in the episode folders; the app links to them, so they take no extra space.
-
-<img src="docs/screenshots/deliveries.png" alt="Deliveries grid with the final videos of a channel" width="100%">
+<img src="docs/screenshots/production.png" alt="Production page, Ready to post tab, with four delivered episodes" width="100%">
 
 ### New channel
 
-**+ New channel** takes a name plus references, a prompt, or both.
+**New channel** takes a name plus references, a description, or both.
 Claude downloads and studies the references, writes `videos/<channel>/_style/STYLE.md`, and waits for your OK.
 After that it writes the channel's skill in `~/.claude/skills/<channel>-video/`, and the channel is ready for episodes.
+**Start from an example channel** installs *Starter*; **Import a ready channel…** installs an engine pack.
 
-<img src="docs/screenshots/new-channel.png" alt="The new channel dialog with name, references and prompt" width="100%">
+<img src="docs/screenshots/new-channel.png" alt="The new channel dialog with name, references and description" width="100%">
+
+### Setup
+
+**Setup** lists what this PC needs and what each channel needs (programs, the Claude login, API keys), each with a fix button. The first steps on top take a new user from install to a first video.
+
+<img src="docs/screenshots/setup.png" alt="Setup page: the PC is ready, first steps, and the programs on this PC" width="100%">
 
 ## Install
 
-Windows 10 or 11, 64-bit.
+Windows 10 or 11, 64-bit, with [winget](https://learn.microsoft.com/windows/package-manager/winget/) (it comes with Windows 11 and recent Windows 10).
+You need a Claude **Pro or Max** plan. Engines may need more: the example needs nothing else; a 3D channel needs Blender; a channel with a cloned voice needs an ElevenLabs key.
 
-1. Download **[VideoStudioSetup.exe](https://github.com/GabrielVigioli/shorts-studio/releases/latest/download/VideoStudioSetup.exe)**.
+1. Download **VideoStudioSetup.exe** from the [Releases](https://github.com/GabrielVigioli/shorts-studio/releases) page.
 2. Double-click it. Pick English, Português or Español, then click **Next** through the steps.
 3. The setup copies the app to `%USERPROFILE%\ShortsStudio` and installs what it needs, skipping what your PC already has:
 
@@ -106,12 +122,12 @@ Windows 10 or 11, 64-bit.
    | yt-dlp | studies YouTube references for a new channel |
    | Claude Code | does the work |
 
-4. **Connect your Claude plan.** Video Studio runs on your own Claude Pro or Max plan, with no API key. Click **Connect to Claude**, sign in on claude.ai in the browser, click **Authorize**, then **Check**. The page shows **Connected** with your account. Already logged in to Claude Code? The page says so and you click **Next**.
+4. **Connect your Claude plan.** Video Studio runs on your own Claude plan, with no API key. Click **Connect to Claude**, sign in on claude.ai in the browser, click **Authorize**, then **Check**. The page shows **Connected** with your account. Already logged in to Claude Code? The page says so and you click **Next**.
 5. On the last page, tick **Open Video Studio**.
 
-The app opens from the desktop or Start menu shortcut, in the language you picked for the setup. The first time, it offers the example channel: it makes a simple Short in a few minutes, with no 3D, so you see the whole path before you create your own channel.
+The app opens from the desktop or Start menu shortcut. The first time, a welcome page offers **Open the example channel**, so you see the whole path before you create your own channel.
 Windows may warn that the file is from an unknown publisher: click **More info**, then **Run anyway**.
-If a part fails to install, the setup says which one; run it again, or read `logs\install.log` in the app folder.
+If a part fails to install, the setup says which one; run it again, or read `logs\install.log` in the app folder. The **Setup** page in the app also fixes missing pieces later.
 To remove the app, use **Settings > Apps**; your channels and videos stay in the folder.
 
 <details>
@@ -132,20 +148,18 @@ To use your browser instead: `python app.py --browser`. The server listens on `1
 
 ## How to use it
 
-0. **Try the example first (optional).** Click **+** in the sidebar, then **Example channel**. It installs *Starter*: narrated fact Shorts with the free Windows voice, captions and ffmpeg, no API key. Ask its chat for a video about any fact and follow the steps below. Its files are in [`examples/starter/`](examples/starter/), a model for your own engines.
-1. **Create a channel.** Click **+** in the sidebar. Give it a name and paste references (YouTube links, a channel URL, or paths to mp4s), a prompt describing the style, or both. Press **Create channel**.
+0. **Try the example first (optional).** On the welcome page click **Open the example channel**, or click **New channel**, then **Start from an example channel**. Ask its chat for a video about any fact and follow the steps below.
+1. **Create a channel.** Click **New channel** in the sidebar. Give it a name and paste references (YouTube links, a channel URL, or paths to mp4s), a description of the style, or both. Press **Create channel**.
 2. **Approve the style.** Claude studies the references and writes a style report. Read it in the chat, ask for changes, and say OK. Claude then writes the channel's skill.
-3. **Start an episode.** Press **New episode** or type in the chat, for example *"let's make a new video about the Lighthouse of Alexandria"*. Claude proposes ideas, you pick one.
-4. **Approve the script.** The **Script** page shows the script. Edit it in place or ask for changes. Nothing renders before your OK.
+3. **Start an episode.** Press **New episode** or type in the chat, for example *"let's make a new video about the Lighthouse of Alexandria"*. Claude proposes ideas; you pick one.
+4. **Approve the script.** The **Script** step shows the script. Edit it in place or ask for changes. Nothing renders before your OK.
 5. **Check the test.** Claude makes the voice, stills and a low-resolution test. Open it with **Review**, leave notes on the frames, and press **Send to Claude**.
-6. **Approve the final.** When the test is right, say so. Claude renders the final, writes the YouTube title and description, and the episode moves to **Deliveries**.
-7. **Close it out.** Watch the final and click **Approve final**. The video's folder opens. Claude lists the test files it wants to delete and asks first, then proposes its lessons for the channel's skill, one piece at a time, for your OK.
+6. **Approve the final.** When the test is right, say so. Claude renders the final and writes the YouTube title and description. In *Review* mode, watch it and click **Approve final**. Claude then lists the test files it wants to delete and asks first, and proposes lessons for the channel's skill, one at a time, for your OK.
+7. **Post it.** The **Posting** step uploads the delivered video (see [YouTube](#youtube)). Or post it yourself and paste the link with **Already posted**: the episode moves to **On YouTube** and shows its numbers.
 
-8. **Post it.** On the Overview, **Post to YouTube** uploads the delivered video (see [YouTube](#youtube)). Or post it yourself and paste the link with **Already posted**: the episode moves to **Posted** and shows its numbers.
+To line up several episodes, open **Queue** on the channel page (or press **+ Queue** on an idea) and write one topic per line. When the channel has nothing running, the next topic starts a new episode on its own. In *Review* mode it stops at the script, so you come back to scripts waiting for approval.
 
-To line up several episodes, open **Episode queue** on the channel page and write one topic per line. When the channel has nothing running, the next topic starts a new episode on its own and stops at the script, so you come back to scripts waiting for approval.
-
-Tip: the chat accepts everything Claude Code does. Ask for a still, a different voice, a shorter hook, or "show me the test again".
+Tip: the chat accepts everything Claude Code does. Ask for a still, a different voice, a shorter hook, or "show me the test again". The chat menu sets the model, the effort and an alert sound, and shows what the conversation cost.
 
 ## YouTube
 
@@ -155,10 +169,10 @@ Posting uses your own Google app, so no one else's quota or keys are involved. S
 2. In **APIs & Services**, enable **YouTube Data API v3** and **YouTube Analytics API**.
 3. On the **OAuth consent screen**, pick **External** and add your Google account as a test user.
 4. In **Credentials**, create an **OAuth client ID** of type **Desktop app** and download its JSON.
-5. In the app, open a delivered episode, click **Set up YouTube** (also on the channel page), paste the JSON and click **Connect**. Sign in with the channel's account in the browser tab that opens and allow access.
+5. In the app, click **Set up YouTube** on the channel page, paste the JSON and click **Connect**. Sign in with the channel's account in the browser tab that opens and allow access. Each channel can post to its own YouTube account.
 
 The client and its tokens are saved in `youtube.json` next to `app.py`, on your PC only, and kept out of git. **Forget account** in the same dialog deletes them.
-A post can be private, unlisted or public, or scheduled: a scheduled video stays private until its time. Vertical videos up to 3 minutes become Shorts.
+A post can be private, unlisted or public, or scheduled: a scheduled video stays private until its time. Vertical videos up to 3 minutes become Shorts. A `thumb.jpg` or `thumb.png` in the episode's `entrega` folder is uploaded as the thumbnail.
 Views and likes refresh every 10 minutes at most; the average watch percentage comes from YouTube Analytics, which lags about two days.
 While your Google app is in testing mode, Google may ask you to sign in again after a week; publishing the consent screen avoids that.
 
@@ -173,10 +187,12 @@ shorts-studio/
   examples/starter/   the example channel as an engine pack folder (ffmpeg + the Windows voice)
   channels.json       your channels (created on first use, not in git)
   prefs.json          the UI language and the channel order (not in git)
+  keys.json           API keys you enter on the Setup page (not in git)
   videos/<channel>/   each channel's episodes and its _style/ report (not in git)
   deliveries/         links to delivered videos (not in git)
-  exports/            engine packs made by Export engine (not in git)
+  exports/            engine packs made by Export channel (not in git)
   youtube.json        your Google OAuth client and tokens (not in git)
+  logs/               app, install and editor logs, and which conversation belongs to which episode (not in git)
 ~/.claude/skills/<channel>-video/SKILL.md   how Claude makes that channel's videos
 ```
 
@@ -189,7 +205,8 @@ videos/<channel>/<episode>/
   out/                         vo*.wav, stills/*.png, test_v*.mp4, final_v*.mp4, stems and the mix
   out/<video>.json             optional: what the Review timeline shows for out/<video>.mp4 (see below)
   out/timeline.json            optional: the same, for every video without its own file
-  entrega/                     the delivered *.mp4 and ENTREGA.txt (title and description)
+  editor/notes.json            your Review notes
+  entrega/                     the delivered *.mp4, ENTREGA.txt (title and description) and an optional thumb
 ```
 
 Steps count as done when their files exist (a script, a voice track, a test mp4, a final mp4) or when you approve them, which is written to the episode's `episode.json`.
@@ -203,7 +220,7 @@ A good channel skill names:
 - the commands for a test render and a final render;
 - the quality rules (length, framing, captions, loudness) and the points where Claude must stop for approval.
 
-The skill that **+ New channel** writes is a starting point. Edit it as your pipeline grows.
+The skill that **New channel** writes is a starting point. Edit it as your pipeline grows.
 [`examples/starter/`](examples/starter/) is a complete small engine to copy from: one Python script, one skill.
 
 ### The Review timeline
@@ -243,7 +260,7 @@ The editor then shows **Fixed in test_v3.mp4 · Compare** on those notes.
 
 ### Engine packs
 
-An engine pack installs a ready-made channel: its skill and its engine files. In the **+** dialog, click **Import engine…** and pick the pack (`.zip` or `.ssengine`). **Example channel** installs the pack in `examples/starter/`.
+An engine pack installs a ready-made channel: its skill and its engine files. In the **New channel** dialog, click **Import a ready channel…** and pick the pack (`.zip` or `.ssengine`). **Start from an example channel** installs the pack in `examples/starter/`.
 The app copies `skill/` to `~/.claude/skills/<skill>/` and `engine/` to `videos/<id>/`, adds the channel, and lists what the engine needs that this PC lacks.
 Importing a newer version of an installed engine asks first and replaces its files; the episodes stay.
 
@@ -274,11 +291,17 @@ README.md             optional: setup, licenses, credits
 `commands` is optional. With it, the editor runs the engine itself, in the channel folder, without Claude: `{ep}` is the episode folder (relative to the channel folder) and `{t}` the time in seconds.
 `frame` renders one instant and prints the png's path as its last line (the **Render frame** button; the engine picks the quality). `test` and `stills` re-render after a caption fix (**Redo the test now**). `final` is also accepted. One command runs at a time per channel, for at most 3 hours; the log goes to `logs/editor/`.
 A command starts with `python` (the app runs it with its own Python) or with a program inside the channel folder; anything else is refused. No shell: pipes and `&&` do not work.
-A channel made in the app (**Create my channel**) has no pack: Claude writes `engine.json` with its `commands` in the channel folder, and the app reads that file each time, so edits count at once.
+A channel made in the app has no pack: Claude writes `engine.json` with its `commands` in the channel folder, and the app reads that file each time, so edits count at once.
 
 `id` uses `a-z`, `0-9` and `_`; `skill` uses `a-z`, `0-9` and `-`. Episodes follow the generic layout: `<episode>/script_v*.md`, `out/test_v*.mp4`, `out/final_v*.mp4`, `entrega/*.mp4`.
-To share one of your channels, click **Export engine** on its page. The app writes `exports/<id>_<version>.zip` with `engine.json`, the skill and the channel folder, leaving out the episodes, the reference videos in `_style/refs/`, and files that look like secrets (`.env`, `*.key`, `*.pem`, tokens). Check the zip before you send it.
+To share one of your channels, click **Export channel** in the **…** menu on its page. The app writes `exports/<id>_<version>.zip` with `engine.json`, the skill and the channel folder, leaving out the episodes, the reference videos in `_style/refs/`, and files that look like secrets (`.env`, `*.key`, `*.pem`, tokens). Check the zip before you send it.
 Pack only files you are allowed to share: many character, music and sound libraries forbid redistributing their raw files.
+
+## Phone access (optional)
+
+Install [Tailscale](https://tailscale.com/) on the PC and the phone, with the same account on both. Run `python app.py --remote` once: it writes `remote.json` and prints the phone link. Then restart the app.
+The app then listens on the network, but it answers only Tailscale addresses (100.64.0.0/10) that bring the token. Delete `remote.json` to turn phone access off.
+If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert to the ntfy app on the phone when the CPU or GPU runs hot, and when a scheduled post goes up or fails.
 
 ## Development
 
@@ -291,8 +314,9 @@ Pack only files you are allowed to share: many character, music and sound librar
 
 ## Privacy
 
-Everything runs on your PC. The app talks to the local Claude Code CLI, which uses your own Claude account, and to Google only if you connect YouTube. The example engine downloads free-licensed pictures from Openverse (or Pexels, with your key) and lists their credits in the description.
-Your channels, episodes and deliveries stay in folders that are kept out of git.
+Everything runs on your PC. The app talks to the local Claude Code CLI, which uses your own Claude account.
+It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget and GitHub, while the setup installs programs. The example engine downloads free-licensed pictures from Openverse (or Pexels, with your key) and lists their credits in the description.
+Your channels, episodes, keys and deliveries stay in folders that are kept out of git.
 
 ## License
 
