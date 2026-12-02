@@ -826,7 +826,10 @@ document.addEventListener('beforetoggle', e => {
 // "…": the secondary and destructive actions of a row or card, in a popover kept inside it, so its clicks reach the row's own handlers
 const DOTS = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>';
 const moreMenu = (id, items) => { const m = 'mm-' + id.replace(/[^\w-]/g, '_'); return `<button class="ghost icon small more" popovertarget="${m}" aria-label="Mais ações" title="Mais ações">${DOTS}</button><div id="${m}" class="pop menu" popover>${items}</div>`; };
-const mItem = (attrs, text, cls = '') => `<button class="menu-item${cls ? ' ' + cls : ''}" ${attrs}>${text}</button>`;
+const mItem = (attrs, text, cls = '') => {  // a class="..." inside attrs joins menu-item: a second class attribute is ignored by the browser
+  attrs = attrs.replace(/\bclass="([^"]*)"/, (_, c) => { cls = (cls + ' ' + c).trim(); return ''; });
+  return `<button class="menu-item${cls ? ' ' + cls : ''}" ${attrs}>${text}</button>`;
+};
 document.addEventListener('click', e => {  // a menu closes after its item ran; [data-keep] items (two-click delete) stay open
   const m = e.target.closest('.menu[popover]');
   if (m && e.target.closest('.menu-item') && !e.target.closest('[data-keep]')) try { m.hidePopover(); } catch {}

@@ -21,7 +21,7 @@ const TRAFFIC = {
   END_SCREEN: 'Telas finais', ADVERTISING: 'Anúncios', YT_PLAYLIST_PAGE: 'Página de playlist', CAMPAIGN_CARD: 'Cards', ANNOTATION: 'Anotações',
 };
 const DEVICE = { MOBILE: 'Celular', TV: 'TV', DESKTOP: 'Computador', TABLET: 'Tablet', GAME_CONSOLE: 'Console' };
-const GENDER = { male: 'Homens', female: 'Mulheres', user_specified: 'Outro' };
+const GENDER = { male: 'Homens', female: 'Mulheres', user_specified: 'Outro', genderUserSpecified: 'Outro' };  // the API sends genderUserSpecified
 const METRIC = { views: 'Views', engagedViews: 'Views engajadas', estimatedMinutesWatched: 'Minutos assistidos', subs: 'Inscritos líquidos', revenue: 'Receita' };
 const REGION = (() => { try { return new Intl.DisplayNames([I18N.locale], { type: 'region' }); } catch { return null; } })();
 const anName = (map, k) => map[k] || String(k).replace(/_/g, ' ').toLowerCase();
@@ -315,7 +315,7 @@ const AN_COLS = [
   ['engaged', 'Engajadas', v => v.engaged != null ? fmtN(v.engaged) : ''], ['avg_pct', '% médio', v => v.avg_pct != null ? v.avg_pct + '%' : ''],
   ['avg_s', 'Média assistida', v => v.avg_s != null ? anSecs(v.avg_s) : ''], ['hook', 'Ficaram', v => anHook(v) == null ? '' : anPct(anHook(v))],
   ['likes', 'Likes', v => fmtN(v.likes)], ['comments', 'Coment.', v => fmtN(v.comments)], ['shares', 'Compart.', v => v.shares != null ? fmtN(v.shares) : ''],
-  ['subs', '+Inscr.', v => v.subs ?? ''], ['revenue', 'Receita', v => v.revenue != null ? anUsd(v.revenue) : '–'],
+  ['subs', '+Inscr.', v => v.subs != null ? fmtN(v.subs) : ''], ['revenue', 'Receita', v => v.revenue != null ? anUsd(v.revenue) : '–'],
 ];
 const anVal = (v, k) => k === 'hook' ? anHook(v) : v[k];
 function anTable(vids, u) {
@@ -812,7 +812,7 @@ function ovCard(o) {
       ${o.channel.revenue_28 != null ? anTile('Receita (28 dias)', o.channel.revenue_28, o.channel.revenue_prev_28, { fmt: anUsd }) : ''}</div>
     ${o.money ? `<p class="ovall-money"><span>Receita: o login do YouTube deste canal é de antes da permissão de receita.</span> <button class="link" data-ov-go="yt">Reconectar YouTube</button> <span>e depois Atualizar números.</span></p>` : ''}
     <section><h4 class="an-sh">Views por dia</h4>${anLine('ov-' + o.ch, pts, (y, ax) => ax ? anNum(y) : fmtN(Math.round(y)), 'Views por dia', 560, 150)}</section>
-    ${best ? `<section class="ovall-best"><h4 class="an-sh" title="${esc(I18N.t('retenção contra vídeos do YouTube do mesmo tamanho: 0 a 100, 50 = típico'))}">Melhor retenção dos 10 últimos</h4>${anVidRow(best)}<span class="ovall-pct">${best.rel}/100</span></section>` : ''}
+    ${best ? `<section class="ovall-best"><h4 class="an-sh" title="${esc(I18N.t('retenção contra vídeos do YouTube do mesmo tamanho: 0 a 100, 50 = típico'))}">${I18N.t('Melhor retenção dos 10 últimos')}</h4>${anVidRow(best)}<span class="ovall-pct">${best.rel}/100</span></section>` : ''}
     ${o.analysis ? `<section><h4 class="an-sh">Última análise</h4><p class="ovall-an no-i18n">${esc(o.analysis.title)}</p></section>` : ''}
   </article>`;
 }

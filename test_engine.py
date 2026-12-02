@@ -31,7 +31,7 @@ os.makedirs(os.path.join(app.SKILLS, c["skill"])); open(os.path.join(app.SKILLS,
 assert app.delete_channel("del_me") is None  # "Excluir estilo": folder and skill to the Recycle Bin, gone from channels.json
 assert "del_me" not in app.CH and not os.path.exists(c["cwd"]) and not os.path.exists(os.path.join(app.SKILLS, c["skill"]))
 assert all(u["id"] != "del_me" for u in json.load(open(app.CHJSON)))
-if app.CHANNELS: assert app.delete_channel(app.CHANNELS[0]["id"])[1] == 400  # built-in channels (my_channels.py) stay
+if app.my_channels: assert app.delete_channel(app.my_channels.CHANNELS[0]["id"])[1] == 400  # built-in channels (my_channels.py) stay
 # "Excluir episódio": its folder and its deliveries go to the Recycle Bin; the engine, other episodes and a working one stay
 app.ENTREGAS, app.LAYOUT = os.path.join(t, "deliveries"), os.path.join(t, "layout.json")
 qt = app.CH["quick_tales"]
@@ -199,12 +199,12 @@ youtube.FILE, youtube.TOKEN, youtube.UPLOAD, youtube.API, youtube.ANALYTICS = os
 try: youtube.set_client('{"installed": {"client_id": "x"}}'); assert False
 except youtube.YTError: pass
 youtube.set_client('{"installed": {"client_id": "1-a.apps.googleusercontent.com", "client_secret": "s"}}')
-assert youtube.state() == {"client": True, "channels": {}}
+assert youtube.state() == {"client": True, "channels": {}, "money": []}
 st_ = __import__("urllib.parse").parse.parse_qs(youtube.auth_url("http://127.0.0.1:1/yt/callback", "starter").split("?")[1])["state"][0]
 try: youtube.finish("c", "forged", "r"); assert False
 except youtube.YTError: pass
 assert youtube.finish("c", st_, "http://127.0.0.1:1/yt/callback") == "starter"
-assert youtube.state() == {"client": True, "channels": {"starter": "My Channel"}}
+s_ = youtube.state(); assert s_["client"] and s_["channels"] == {"starter": "My Channel"} and s_["money"] in ([], ["starter"])
 try: youtube.upload("other", __file__, "t", "d"); assert False  # another app channel is not connected: never posts with starter's token
 except youtube.YTError: pass
 mp4 = os.path.join(c["cwd"], "two_beats", "entrega", "two_beats.mp4")
@@ -263,7 +263,7 @@ assert "| 2026-11-01 | Two Beats | two_beats | 45 | 1,200 |" in md and "SHORTS 9
 assert "_analytics" in app.Claude(c, "two_beats")._prompt() and "ANALISE.json" in app.Claude(c, "_analytics")._prompt()
 assert not [n for n in __import__("zipfile").ZipFile(app.export_engine(c)[0]).namelist() if "_analytics" in n]  # the numbers stay home
 app.set_youtube(c, "two_beats", None); assert "yt" not in app.status(c, "two_beats", ep) or not app.status(c, "two_beats", ep)["yt"]
-youtube.forget("starter"); assert youtube.state() == {"client": True, "channels": {}}
+youtube.forget("starter"); assert youtube.state() == {"client": True, "channels": {}, "money": []}
 assert [youtube.video_id(u) for u in ("https://youtube.com/shorts/abcdefghijk?si=1", "https://youtu.be/abcdefghijk", "watch?v=abcdefghijk", "abcdefghijk", "nope")] == ["abcdefghijk"] * 4 + [None]
 srv.shutdown()
 old = lambda d: time.strftime("%Y-%m-%d", time.localtime(time.time() - d * 86400))

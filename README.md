@@ -31,7 +31,7 @@ The screenshots show **How It's Built**, a channel of 3D cutaway Shorts ("How a 
 To be clear about what you get:
 
 - **How It's Built runs on the author's own Blender engine, which is not in this repo.** Video Studio drove it: chat, approvals, review notes, delivery. The 3D comes from the engine.
-- **The example channel (*Starter*) is what works out of the box.** It makes narrated fact Shorts from free-licensed pictures, the free Windows voice, captions and ffmpeg. It needs no API key and no 3D, and it takes a few minutes. Its files are in [`examples/starter/`](examples/starter/), a model for your own engines.
+- **The example channel (*Starter*) is what works out of the box.** It makes narrated explainer Shorts with real-time 3D scenes ([three.js](https://threejs.org), drawn in Microsoft Edge), big captions, the free Windows voice and ffmpeg. It needs no API key, no Blender and no strong GPU: a 10 s video renders in about half a minute. Its files are in [`examples/starter/`](examples/starter/), a model for your own engines.
 - **A new channel gets a new engine written by Claude** from your references. How good it is depends on the style, the tools on your PC, and the rounds of notes you give it.
 
 ## Highlights
@@ -43,7 +43,8 @@ To be clear about what you get:
 - **Automation per channel.** *Review* (you approve the script and the test), *Mixed* (you approve only the script; the rest runs and posts on a schedule) or *Automatic* (nothing waits for you). Set the posting times for the last two.
 - **Review on the frame.** Watch a test, click the picture to pin a note to that frame, and send all notes to Claude in one message.
 - **A timeline that reads the episode.** Scenes, beats, words, pace, voice, SFX, music, checks and your notes on one ruler, plus a mixer.
-- **Ideas.** Search YouTube for videos in your niche that got far more views than their channel's average, and queue the topics you like.
+- **Ideas.** Search YouTube for videos in your niche that got far more views than their channel's average. Claude picks the 3 most worth making; queue the topics you like.
+- **Analyses.** Claude reads the YouTube numbers and the scripts, and says what to keep and what to change.
 - **Post to YouTube from the app.** Upload a delivered episode with its title, description, tags and thumbnail, now or scheduled. See its numbers on the episode, and each channel's analytics on its **Analytics** tab.
 - **Setup that fixes itself.** The **Setup** page checks the programs, the Claude login and each channel's keys, with a button for each missing piece.
 - **Plan usage at a glance.** The 5-hour and weekly Claude limits are one click away in the sidebar.
@@ -84,6 +85,26 @@ The editor also checks the video for you:
 - **Render frame** asks the engine to render the current instant, when the engine offers it (see [engine commands](#engine-packs)).
 - Keys: **Space** plays, the arrows step frame by frame, **I** and **O** mark a range, **Z** zooms, **?** lists every shortcut.
 
+### Analytics
+
+The **Analytics** tab shows a channel's YouTube numbers over 7, 28, 90 or 365 days, each compared with the period before: views, engaged views, watch time, average view duration and % viewed, subscribers, likes, shares and estimated revenue. Below are views per day, traffic sources, countries, devices, age and gender, and a table of every video. Click a video for its retention curve, or tick 2 to 8 to compare them.
+
+<img src="docs/screenshots/analytics.png" alt="Analytics tab with demo numbers: stat tiles, views per day, traffic sources, countries, devices, age and gender, and the video table" width="100%">
+
+### Analyses
+
+**New analysis** has Claude read the YouTube numbers together with each episode's script, and write what to keep and what to change: the best and worst retention, the most views, the most subscribers per view, the hook, title patterns and what to make next. Older analyses stay in the list on the left.
+
+<img src="docs/screenshots/analyses.png" alt="Analyses tab with a demo analysis: headline, best and worst retention cards with why it worked, why it dropped and how to improve" width="100%">
+
+### Ideas
+
+**Ideas** searches YouTube for videos in a niche that got far more views than their own channel's average (the orange multiplier). Filter and sort the results, then **Pick with Claude**: Claude reads the results and the channel's own numbers, and picks the 3 ideas most worth making, each with a title and an angle. **+ Queue** adds a topic to the channel's queue.
+
+<img src="docs/screenshots/ideas.png" alt="Ideas page with demo results: Claude's three picks and ten outlier videos with their multipliers" width="100%">
+
+> The Analytics, Analyses and Ideas screenshots use made-up demo data (numbers, revenue, channels and videos), not a real channel.
+
 ### Production
 
 **Production** lists every episode of every channel in three tabs: **In production**, **Ready to post** and **On YouTube**. Filter by channel, search, or open the deliveries folder.
@@ -111,7 +132,7 @@ After that it writes the channel's skill in `~/.claude/skills/<channel>-video/`,
 Windows 10 or 11, 64-bit, with [winget](https://learn.microsoft.com/windows/package-manager/winget/) (it comes with Windows 11 and recent Windows 10).
 You need a Claude **Pro or Max** plan. Engines may need more: the example needs nothing else; a 3D channel needs Blender; a channel with a cloned voice needs an ElevenLabs key.
 
-1. Download **VideoStudioSetup.exe** from the [Releases](https://github.com/GabrielVigioli/shorts-studio/releases) page.
+1. Download **VideoStudioSetup.exe** from the [Releases](https://github.com/GabrielVigioli/video-studio/releases) page.
 2. Double-click it. Pick English, Português or Español, then click **Next** through the steps.
 3. The setup copies the app to `%USERPROFILE%\ShortsStudio` and installs what it needs, skipping what your PC already has:
 
@@ -136,7 +157,7 @@ To remove the app, use **Settings > Apps**; your channels and videos stay in the
 Install Python 3.12+ ([python.org](https://www.python.org/downloads/), tick **Add python.exe to PATH**), [Claude Code](https://claude.com/claude-code) (run `claude` once and log in), `winget install Gyan.FFmpeg` and `winget install yt-dlp.yt-dlp`. Then:
 
 ```powershell
-git clone https://github.com/GabrielVigioli/shorts-studio.git
+git clone https://github.com/GabrielVigioli/video-studio.git
 cd shorts-studio
 start.cmd
 ```
@@ -184,7 +205,7 @@ shorts-studio/
   youtube.py          posting and numbers (YouTube Data and Analytics APIs, standard library only)
   editor.py           the review editor's backend: timeline lanes, waveforms, notes
   ui/                 the interface (plain HTML, CSS and JavaScript, no build step)
-  examples/starter/   the example channel as an engine pack folder (ffmpeg + the Windows voice)
+  examples/starter/   the example channel as an engine pack folder (three.js + ffmpeg + the Windows voice)
   channels.json       your channels (created on first use, not in git)
   prefs.json          the UI language and the channel order (not in git)
   keys.json           API keys you enter on the Setup page (not in git)
@@ -221,7 +242,7 @@ A good channel skill names:
 - the quality rules (length, framing, captions, loudness) and the points where Claude must stop for approval.
 
 The skill that **New channel** writes is a starting point. Edit it as your pipeline grows.
-[`examples/starter/`](examples/starter/) is a complete small engine to copy from: one Python script, one skill.
+[`examples/starter/`](examples/starter/) is a complete small engine to copy from: one Python script, one three.js scene page, one skill.
 
 ### The Review timeline
 
@@ -315,7 +336,7 @@ If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert t
 ## Privacy
 
 Everything runs on your PC. The app talks to the local Claude Code CLI, which uses your own Claude account.
-It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget and GitHub, while the setup installs programs. The example engine downloads free-licensed pictures from Openverse (or Pexels, with your key) and lists their credits in the description.
+It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget and GitHub, while the setup installs programs. The example engine draws everything on your PC; its optional Piper voice is downloaded from Hugging Face when you ask for it.
 Your channels, episodes, keys and deliveries stay in folders that are kept out of git.
 
 ## License

@@ -2114,7 +2114,7 @@ class Handler(SimpleHTTPRequestHandler):
             target = ENTREGAS
             if c:
                 ep = next((e for e in scan(c) if e[0] == body.get("slug")), None)
-                if ep: target = ep[1] if body.get("which") == "folder" else os.path.join(ENTREGAS, c["name"], ep[0])
+                if ep: target = ep[1] if body.get("which") == "folder" else collect(c, ep[0], ep[2])  # collect: the links exist even if no delivery pass ran yet
             os.makedirs(target, exist_ok=True) if target.startswith(ENTREGAS) else None
             os.startfile(target)
             return self._json({"ok": True})

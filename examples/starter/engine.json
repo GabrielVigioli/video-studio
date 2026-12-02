@@ -1,10 +1,10 @@
 {
   "id": "starter",
-  "name": "Starter",
-  "about": "Narrated fact Shorts: free Windows voice, captions, ffmpeg",
+  "name": "Starter 3D",
+  "about": "Narrated explainer Shorts: real-time 3D scenes (three.js), big captions, free voice, ffmpeg",
   "skill": "starter-video",
-  "version": "1.1",
-  "mono": "ST",
+  "version": "2.0",
+  "mono": "3D",
   "commands": { "frame": "python _engine/make.py frame {ep} {t}", "test": "python _engine/make.py test {ep}", "stills": "python _engine/make.py stills {ep}" },
   "needs": { "programs": ["ffmpeg", "ffprobe", "powershell"] }
 }
