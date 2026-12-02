@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+logs/
+.claude/
+entregas/
+videos/
+.superpowers/
+channels.json
+prefs.json
+installer/Output/
+remote.json
+exports/
+youtube.json
+instagram.json
+keys.json

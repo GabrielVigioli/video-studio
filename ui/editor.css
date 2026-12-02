@@ -1,0 +1,269 @@
+/* Editor tab: player on a dark stage with a tool rail and one transport bar, a tabbed side panel (Notas | Mixer),
+   the lanes canvas below. Uses the tokens in style.css. */
+#editor { padding: 12px 16px; gap: 8px; overflow: hidden; container-type: inline-size; --ed-music: #b58ad9; }
+#editor kbd { font: 12px var(--mono); padding: 1px 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--r-xs); color: var(--text-dim); background: var(--surface-2); white-space: nowrap; }  /* visible but quiet */
+#editor svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#editor svg .f { fill: currentColor; }
+.ed-link { background: none; border: 0; padding: 2px 4px; color: var(--text-dim); font-size: 13px; font-weight: 500; }
+.ed-link:hover { color: var(--text); filter: none; }
+
+/* Revisar: the way back to the episode page it was opened from */
+.ed-head { flex: none; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.ed-head button { align-self: center; flex: none; display: inline-flex; gap: 6px; padding: 4px 10px; }
+.ed-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.ed-head p { margin: 0; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* one-line tip */
+.ed-tipbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 13px; color: var(--text-dim); }  /* a quiet line under the title, gone for good with Entendi */
+.ed-tip-tag { padding: 0 8px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text); font-size: 12px; font-weight: 500; }
+.ed-tip-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the side column: dragged width (--sidew, at most 60% of the editor), else the default; it gives way before the transport wraps */
+.ed-top { flex: 1; min-height: 0; display: grid; grid-template: "stage split side" 1fr "transport split side" auto / minmax(min-content, 1fr) 12px minmax(240px, min(var(--sidew, clamp(260px, 44cqw - 120px, 420px)), 60cqw)); gap: 8px 0; }
+.ed-stage { grid-area: stage; } .ed-transport { grid-area: transport; } .ed-side { grid-area: side; } .ed-vsplit { grid-area: split; }
+.ed-vsplit { cursor: col-resize; display: grid; place-items: center; touch-action: none; }
+.ed-vsplit::after { content: ""; width: 4px; height: 56px; border-radius: var(--r-xs); background: var(--border); }
+.ed-vsplit::after, .ed-split::after { transition: background-color .12s; }
+.ed-vsplit:hover::after, .ed-vsplit:focus-visible::after { background: var(--border-hover); }
+.ed-vsplit:focus-visible { outline: none; }
+
+/* stage: rail + player */
+.ed-stage { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; border-radius: var(--radius); background: var(--deep); border: 1px solid var(--border); }
+.ed-rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: var(--radius-sm); background: var(--surface); }
+.ed-rail-gap { flex: 1; min-height: 6px; }
+.ed-rail-sep { flex: none; width: 20px; height: 1px; margin: 4px 0; background: var(--border); }
+.ed-screen { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+.ed-frame { position: relative; height: min(100cqh, 100cqw * var(--arh) / var(--arw)); aspect-ratio: var(--arw) / var(--arh); background: #000; border-radius: var(--radius-sm); overflow: hidden; cursor: crosshair; }
+.ed-frame video, .ed-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ed-frame video { object-fit: contain; }
+#ed-safe-c, #ed-draw { pointer-events: none; }
+#ed-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* compare: a second version beside the first, or under a wipe on top of it */
+.ed-screen.cmp-side { grid-auto-flow: column; gap: 8px; }
+.ed-screen.cmp-side .ed-frame { height: min(100cqh, (50cqw - 4px) * var(--arh) / var(--arw)); }
+.ed-frame2 { cursor: default; }
+.ed-cmp-l { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: var(--r-xs); background: rgba(0, 0, 0, .6); color: #fff; font: 12px var(--mono); }
+#ed-video2.wipe { pointer-events: none; }
+#ed-wipe { position: absolute; left: 4%; right: 4%; bottom: 8px; width: 92%; z-index: 2; cursor: ew-resize; }
+.ed-run { display: flex; align-items: center; gap: 8px; margin: 8px 10px 0; font-size: 13px; color: var(--text-dim); }
+.ed-run span { flex: 1; }
+.ed-run[hidden], #editor.still-mode #ed-frame2 { display: none; }
+#ed-fq { white-space: nowrap; }
+.ed-resolve { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 13px; color: var(--text-dim); }
+.ed-resolve span { flex: 1; }
+.ed-note:has(.ed-resolve) { padding-bottom: 30px; }  /* the hover actions sit under the row, not on it */
+
+/* a loose frame (still) on the stage: no transport or timeline, a strip of the episode's stills instead */
+#editor.still-mode :is(.ed-transport, .ed-split, .ed-tl, #ed-tab-mix, #ed-video, .ed-strip, .ed-strip-tools, .ed-form .ed-tip),
+#editor:not(.still-mode) :is(#ed-sstrip, #ed-srate, #ed-img) { display: none; }
+.ed-sstrip { grid-area: transport; min-width: 0; contain: inline-size; display: flex; align-items: center; gap: 6px; padding: 6px 8px; overflow-x: auto; scrollbar-width: thin; padding-left: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.ed-sstrip .ghost { flex: none; position: sticky; left: 0; z-index: 1; align-self: stretch; padding: 0 10px 0 16px; border-radius: 0; background: var(--surface); box-shadow: 6px 0 0 var(--surface); }
+.ed-sth { position: relative; flex: none; height: 64px; aspect-ratio: var(--arw) / var(--arh); padding: 0; border: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--deep); opacity: .6; }
+.ed-sth:hover, .ed-sth.cur { opacity: 1; filter: none; }
+.ed-sth img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ed-sth.ok { outline: 2px solid var(--ok); outline-offset: -2px; }
+.ed-sth.bad { outline: 2px solid var(--danger); outline-offset: -2px; }
+.ed-sth.cur { box-shadow: inset 0 0 0 2px var(--bg), inset 0 0 0 4px var(--text); }
+.ed-sth .st-badge { top: 2px; left: 2px; width: 14px; height: 14px; font-size: 9px; }
+.ed-sth .st-new { display: none; }
+.ed-sth.new::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.ed-srate { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); }
+.ed-srate-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
+.ed-srate-h strong { font-size: 14px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-srate-h .new { color: var(--warn); font-size: 12px; white-space: nowrap; }
+.ed-srate-h .ed-ctx { margin-left: auto; white-space: nowrap; font: 12px var(--mono); }
+.ed-srate .st-rate { grid-template-columns: auto auto; justify-content: start; }
+.ed-srate .st-rate button { height: var(--h-sm); padding: 0 12px; font-size: 13px; }
+.ed-srate .st-rate span { font-size: 13px; }
+#ed-draw.on { pointer-events: auto; outline: 2px dashed color-mix(in srgb, var(--text) 40%, transparent); outline-offset: -2px; }  /* drawing mode */
+
+/* icon buttons (rail, transport, popover) */
+.ed-ib { border: 0; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); font: 600 13px var(--mono);
+  box-shadow: none; transition: background-color .12s, color .12s; }
+.ed-ib:hover:not(:disabled) { background: var(--surface-3); color: var(--text); filter: none; }
+.ed-ib[aria-pressed="true"] { background: var(--surface-4); color: var(--text); }  /* on, but neutral: orange stays on Mandar ao Claude */
+.ed-ib:disabled { opacity: .35; }
+.ed-mark { font: 600 14px var(--sans); }
+
+/* transport: one rounded bar */
+.ed-transport { flex: none; display: flex; flex-wrap: nowrap; min-width: 0; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.ed-tgroup { display: flex; align-items: center; gap: 2px; }
+.ed-play { border: 0; display: grid; place-items: center; width: 40px; height: 40px; margin: 0 4px; padding: 0; border-radius: 50%; background: var(--text); color: var(--bg); }  /* neutral: orange is Mandar ao Claude and the playhead */
+.ed-play:hover { background: #fff; filter: none; }
+.ed-play svg { width: 20px; height: 20px; }
+.ed-time { font: 13px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg); }
+.ed-sel { min-width: 0; flex: 0 1 auto; } .ed-sel select { width: 100%; min-width: 72px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 6px; font-size: 13px; max-width: 150px; }
+.ed-io { white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 8px; border-radius: var(--radius-sm); font: 12px var(--mono);
+  background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); font-variant-numeric: tabular-nums; }
+.ed-io .ed-ib { width: 26px; height: 26px; color: inherit; }
+.ed-io .ed-ib svg { width: 14px; height: 14px; }
+
+/* side panel: tabs Notas | Mixer */
+.ed-side { container: ed-side / inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.ed-tabs { flex: none; display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border); }
+.ed-tab { border: 0; box-shadow: none; transition: color .12s, border-color .12s; background: none; color: var(--text-dim); border-radius: 0; padding: 10px 8px 8px; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
+.ed-tab:hover { color: var(--text); filter: none; }
+.ed-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.ed-count { min-width: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--surface-3); font: 12px/18px var(--mono); text-align: center; color: var(--text-dim); }
+.ed-stale { margin: 8px 10px 0; padding: 6px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); font-size: 13px; }
+.ed-msg { margin: 0; padding: 0 12px; font-size: 13px; color: var(--info); }
+.ed-msg:not(:empty) { padding-top: 8px; }
+.ed-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.ed-tabs #ed-add { margin: auto 0 auto auto; }
+.ed-send { flex: none; width: 100%; height: var(--h-lg); padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ed-send[hidden] { display: none; }
+.ed-send .count { background: rgba(0, 0, 0, .18); color: inherit; }
+.ed-send:disabled { background: var(--surface-3); border-color: var(--surface-3); color: var(--text-dim); opacity: 1; }
+.ed-send:disabled .count { background: var(--surface-4); }
+.ed-send-why { flex: none; margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-dim); }  /* why the button is grey */
+
+/* status filter: Todas | Abertas | Enviadas | Resolvidas, count over name (one row of names does not fit the panel) */
+.ed-filter { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: space-between; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--bg); }
+.ed-filter button { min-width: 0; display: grid; grid-template: "d l n" auto / auto auto auto; justify-content: center; align-items: center; gap: 4px; padding: 4px 4px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--text-dim); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.ed-filter button { box-shadow: none; transition: background-color .12s, color .12s; }
+.ed-filter button:hover { background: var(--surface-3); color: var(--text); filter: none; }
+.ed-filter button[aria-pressed="true"] { background: var(--surface-4); color: var(--text); }
+.ed-filter .n { grid-area: n; font: 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.ed-filter .l { grid-area: l; }
+.ed-filter .zero .n { color: var(--text-faint); }
+.ed-dot { grid-area: d; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.ed-dot.enviada { background: var(--info); }
+.ed-dot.resolvida { background: var(--ok); }
+@container ed-side (max-width: 330px) { .ed-filter :not([data-filter="todas"], [aria-pressed="true"]) > .l { display: none; } .ed-shots img:nth-child(n+2), .ed-shots::after { display: none; } }  /* narrow panel (the usual case, chat open): the chosen filter keeps its name, the others dot + count, the name in the tooltip */
+.ed-notes > .none.filtered { text-align: center; color: var(--text-faint); padding: 16px 2px; }
+.ed-note[data-leaving] { overflow: hidden; pointer-events: none; }
+
+/* note cards */
+.ed-notes { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.ed-notes > .none { font-size: 13px; padding: 4px 2px; }
+/* no notes yet: what to do, one button, the keys */
+.ed-notes > .ed-first { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 12px; text-align: center; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+.ed-first strong { color: var(--text); font-size: 14px; font-weight: 600; }
+.ed-first .ed-kbd { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
+.ed-note { --card: var(--surface-2); position: relative; flex: none; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--card); border: 1px solid var(--border); cursor: pointer;
+  transition: background-color .12s, border-color .12s; }
+.ed-note:hover { --card: var(--surface-3); border-color: var(--border-hover); }
+.ed-note.editing { padding: 0; border: 0; background: none; cursor: default; }
+/* done, or on another version: dimmer but readable (no opacity on the whole card) */
+.ed-note:is(.resolvida, .other) { --card: var(--surface); }
+.ed-note:is(.resolvida, .other):hover { --card: var(--surface-2); }
+.ed-note:is(.resolvida, .other) .ed-note-text { color: var(--text-dim); }
+.ed-note:is(.resolvida, .other) .ed-shots img { opacity: .7; }
+.ed-note-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ed-when { border: 0; box-shadow: none; white-space: nowrap; font: 12px var(--mono); font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: var(--r-xs); background: var(--bg); color: var(--text-dim); font-weight: 500; }
+.ed-when:hover { color: var(--text); filter: none; }
+.ed-badge { appearance: none; border: 0; border-radius: var(--r-full); padding: 1px 10px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+  --bc: var(--warn); color: var(--bc); background: color-mix(in srgb, var(--bc) 16%, transparent); }
+.ed-badge.enviada { --bc: var(--info); }
+.ed-badge.resolvida { --bc: var(--ok); }
+.ed-badge option { background: var(--surface-2); color: var(--text); }
+.ed-note p { margin: 4px 0 0; }
+.ed-note-text { line-height: 1.45; font-size: 14px; overflow-wrap: anywhere; }
+.ed-note .ed-ctx { font-size: 12px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-note-act { position: absolute; right: 8px; bottom: 4px; display: flex; gap: 4px; padding-left: 12px; border-radius: var(--radius-sm); background: linear-gradient(90deg, transparent, var(--card) 12px); opacity: 0; transition: opacity .12s; }
+.ed-note:hover .ed-note-act, .ed-note:focus-within .ed-note-act { opacity: 1; }
+@media (hover: none) { .ed-note-act { opacity: 1; } }
+.ed-note [data-del]:hover, .ed-note [data-del][data-armed] { color: var(--danger); }
+/* frames sit to the right of the text, not under it: a card stays about 3 lines tall */
+.ed-note:has(> .ed-shots) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-content: start; }
+.ed-note > * { grid-column: 1; }
+.ed-note > .ed-note-head { grid-column: 1 / -1; }
+.ed-shots { display: flex; gap: 4px; grid-column: 2; grid-row: 2 / span 2; align-self: start; margin-top: 4px; }
+.ed-shots img:nth-child(n+3) { display: none; }
+.ed-shots[data-more]::after { content: attr(data-more); align-self: center; font: 12px var(--mono); color: var(--text-faint); }  /* two frames on the card; Editar shows them all */
+.ed-shots img { width: calc(30px * max(1, var(--arw) / var(--arh))); aspect-ratio: var(--arw) / var(--arh); object-fit: cover; border-radius: var(--r-xs); display: block; cursor: pointer; }
+.ed-shots img:hover { outline: 2px solid var(--text); }
+
+/* note form */
+.ed-form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-hover); border-radius: var(--radius-sm); background: var(--surface-2); }
+.ed-form textarea { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; resize: vertical; }
+.ed-form textarea:focus { outline: none; border-color: var(--border-hover); }
+.ed-form .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ed-kbd { color: var(--text-dim); font-size: 12px; }
+.ed-tabs #ed-add kbd { margin-left: 4px; padding: 0 4px; border-bottom-width: 1px; }
+.ed-save { background: var(--text); border-color: var(--text); color: var(--bg); }
+.ed-ctx { margin: 0; color: var(--text-dim); font-size: 13px; }
+.ed-tip { font-size: 12px; color: var(--text-faint); }
+.ed-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.ed-fr { position: relative; flex: none; width: calc(54px * max(1, var(--arw) / var(--arh))); aspect-ratio: var(--arw) / var(--arh); border-radius: var(--r-sm); overflow: hidden; background: var(--deep); cursor: pointer;
+  outline: 1px solid var(--border); opacity: .5; transition: opacity .12s; }
+.ed-fr.on { opacity: 1; outline: 2px solid var(--text); }
+.ed-fr.cur { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.ed-fr:hover { opacity: 1; }
+.ed-fr img, .ed-fr-blank { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ed-pick { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; line-height: 1; background: rgba(10, 12, 16, .7); color: transparent; border: 1.5px solid var(--text); }
+.ed-pick[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.ed-fr-n { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 4px 2px; font: 12px var(--mono); color: var(--text);
+  background: linear-gradient(transparent, rgba(0, 0, 0, .75)); text-align: center; }
+
+/* mixer tab */
+.ed-mixer { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.ed-mixer > .ed-mix-head { margin: 0 0 2px; }
+.ed-mix-head { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 13px; }
+.ed-stem { display: grid; grid-template-columns: 52px auto auto 1fr; align-items: center; gap: 4px 6px; font-size: 13px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.ed-stem .ed-ib { width: 28px; height: 28px; font-size: 12px; border: 1px solid var(--border); }
+.ed-stem input { accent-color: var(--accent); min-width: 0; }
+.ed-stem output { grid-column: 2 / 4; color: var(--text-dim); font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.ed-stem [data-live] { grid-column: 4; justify-self: end; }
+
+/* timeline */
+.ed-tl { flex: none; height: var(--tlh, auto); max-height: var(--tlh, clamp(120px, 100vh - 560px, 42vh));  /* short windows: the notes need the room more */ overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.ed-split { flex: none; height: 12px; margin: -10px 0 -6px; cursor: row-resize; display: grid; place-items: center; touch-action: none; }
+.ed-split::after { content: ""; width: 56px; height: 4px; border-radius: var(--r-xs); background: var(--border); }
+.ed-split:hover::after, .ed-split:focus-visible::after { background: var(--border-hover); }
+.ed-split:focus-visible { outline: none; }
+#ed-tl { display: block; width: 100%; touch-action: none; }
+
+/* music lane menu (native [popover], placed at the click) */
+.ed-mus { position: fixed; inset: auto; margin: 0; padding: 10px 12px; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+.ed-mus:popover-open { display: grid; }
+.ed-mus-head { margin: 0; font-size: 13px; color: var(--text-dim); }
+.ed-mus-head b { color: var(--ed-music); }
+.ed-mus-vol { display: flex; align-items: center; gap: 8px; }
+.ed-mus-vol output { min-width: 48px; text-align: center; font: 600 12px "IBM Plex Mono", monospace; }
+
+/* shortcuts popover (native [popover]) */
+.ed-keys { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: 90vh; overflow: auto; width: min(440px, 92vw); padding: 16px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 16px 48px rgba(0, 0, 0, .5); }
+.ed-keys::backdrop { background: rgba(0, 0, 0, .35); }
+.ed-keys-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ed-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+.ed-keys dt { color: var(--text-dim); white-space: nowrap; }
+.ed-keys dd { margin: 0; }
+
+#ed-draw.on { touch-action: none; }  /* a finger draws on the frame instead of scrolling the page */
+@media (pointer: coarse) { .ed-ib { width: 40px; height: 40px; } .ed-play { width: 48px; height: 48px; } }
+
+/* phone: one scrolling column, the video first, then transport, timeline, notes. No splitters, no keyboard hints. */
+@media (max-width: 700px) {
+  #editor { padding: 8px; gap: 8px; overflow: auto; overscroll-behavior: contain; }
+  .ed-top { display: contents; }  /* its parts join the column so the timeline can sit above the notes */
+  .ed-head p, .ed-tipbar, #ed-keys-btn, .ed-kbd, .ed-vsplit, .ed-split { display: none !important; }
+  .ed-stage { order: 1; flex: none; height: min(66dvh, 640px); flex-direction: column; padding: 6px; }
+  .ed-rail { flex-direction: row; justify-content: center; }
+  .ed-rail-sep { width: 1px; height: 22px; margin: 0 4px; }
+  .ed-rail-gap { flex: 0 0 8px; min-height: 0; }
+  .ed-transport, .ed-sstrip { order: 2; }
+  .ed-transport { flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .ed-transport .spacer { display: none; }
+  .ed-tl { order: 3; height: auto; max-height: 42dvh; }
+  #ed-tl { touch-action: pan-y; }  /* sideways scrubs, up and down scrolls the page */
+  .ed-side { order: 4; flex: none; overflow: visible; }
+  .ed-notes, .ed-mixer { flex: none; overflow: visible; }
+  #ed-empty { order: 5; }
+}
+
+/* the transport (about 730 px) no longer fits beside the panel, the usual case with the chat open: it runs under both,
+   and wraps rather than pushing the editor wider than its view */
+@container (max-width: 1000px) {
+  .ed-top { grid-template-areas: "stage split side" "transport transport transport"; grid-template-columns: minmax(0, 1fr) 12px minmax(240px, min(var(--sidew, clamp(260px, 44cqw - 120px, 420px)), 60cqw)); }
+  .ed-transport { flex-wrap: wrap; }
+}
+/* narrow editor (small window or a wide chat beside it) */
+@container (max-width: 700px) {
+  .ed-top { grid-template: "stage split side" 1fr "transport transport transport" auto / minmax(0, 1fr) 12px min(var(--sidew, 236px), 60cqw); }
+  .ed-transport { gap: 4px 6px; }
+  .ed-sel select { max-width: 110px; }
+}
