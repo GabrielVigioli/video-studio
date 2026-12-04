@@ -7,6 +7,8 @@
 **A desktop studio for making YouTube videos, vertical Shorts and horizontal long-form, with Claude Code.**
 One channel per series, one conversation per episode, and you approve every step.
 
+**▶ [Watch the tour on YouTube (6 min)](https://youtu.be/JNyVXaey-_w)**
+
 <img src="docs/screenshots/overview.png" alt="An episode in Video Studio: the test video, what happens now, the six steps and the Claude chat" width="100%">
 
 </div>
@@ -158,7 +160,7 @@ Install Python 3.12+ ([python.org](https://www.python.org/downloads/), tick **Ad
 
 ```powershell
 git clone https://github.com/GabrielVigioli/video-studio.git
-cd shorts-studio
+cd video-studio
 start.cmd
 ```
 
@@ -200,7 +202,7 @@ While your Google app is in testing mode, Google may ask you to sign in again af
 ## Where things live
 
 ```
-shorts-studio/
+video-studio/
   app.py              the server, the channel list and the Claude sessions
   youtube.py          posting and numbers (YouTube Data and Analytics APIs, standard library only)
   editor.py           the review editor's backend: timeline lanes, waveforms, notes

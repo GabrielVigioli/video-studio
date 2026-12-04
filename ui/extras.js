@@ -412,8 +412,11 @@ function ideasPaint() {
     if (!r?.ok) { list.innerHTML = ''; return err.textContent = I18N.t(`Não buscou: ${j?.error || 'sem resposta do app'}.`); }
     paint(HUNT[ch.id] = j);
   };
+  const QL = (pt, en, es) => ({ en, es }[I18N.lang] || pt);  // a queue line is data (never re-translated): write it in the UI language
   const addQ = async v => {
-    await qb.op({ add: `Inspirado em "${v.title}" (youtu.be/${v.id}, ${v.x}x a média do canal ${v.channel}): mesma promessa, nosso ângulo` });
+    await qb.op({ add: QL(`Inspirado em "${v.title}" (youtu.be/${v.id}, ${v.x}x a média do canal ${v.channel}): mesma promessa, nosso ângulo`,
+      `Inspired by "${v.title}" (youtu.be/${v.id}, ${v.x}x the average of the channel ${v.channel}): same promise, our angle`,
+      `Inspirado en "${v.title}" (youtu.be/${v.id}, ${v.x}x el promedio del canal ${v.channel}): misma promesa, nuestro ángulo`) });
     QD.add(v.id); paint(HUNT[ch.id]);
     if (tools.dataset.ch === ch.id) toolsQ?.load();
   };
@@ -447,7 +450,9 @@ function ideasPaint() {
     if (q) {
       const k = PICK[ch.id].picks[+q.dataset.aiq], v = HUNT[ch.id].find(x => x.id === k.id);
       q.disabled = true;
-      await qb.op({ add: `${k.title}: ${k.angle} (inspirado em youtu.be/${v.id}, ${v.x}x a média do canal ${v.channel})` });
+      await qb.op({ add: QL(`${k.title}: ${k.angle} (inspirado em youtu.be/${v.id}, ${v.x}x a média do canal ${v.channel})`,
+        `${k.title}: ${k.angle} (inspired by youtu.be/${v.id}, ${v.x}x the average of the channel ${v.channel})`,
+        `${k.title}: ${k.angle} (inspirado en youtu.be/${v.id}, ${v.x}x el promedio del canal ${v.channel})`) });
       QD.add(v.id); if (tools.dataset.ch === ch.id) toolsQ?.load();
       return paint(HUNT[ch.id]);
     }

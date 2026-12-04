@@ -9,7 +9,7 @@ const mdDoc = s => String(s).split(/\n{2,}/).map(b => b.split('\n').map(l => {
   const h = l.match(/^(#{1,4})\s+(.*)/), li = l.match(/^\s*[-*]\s+(.*)/), n = h && Math.min(h[1].length + 2, 5);
   return h ? `<h${n}>${md(h[2])}</h${n}>` : li ? `<li>${md(li[1])}</li>` : l.trim() ? `<p>${md(l)}</p>` : '';
 }).join('').replace(/(?:<li>.*?<\/li>)+/g, m => `<ul>${m}</ul>`)).join('');
-const money = v => 'US$ ' + Math.max(0, v).toFixed(2).replace('.', ',');
+const money = v => I18N.lang === 'en' ? '$' + Math.max(0, v).toFixed(2) : 'US$ ' + Math.max(0, v).toLocaleString(I18N.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortModel = m => (m || '').replace(/^claude-/, '').replace(/-\d.*$/, '');
 const post = (url, body = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const store = {
@@ -104,10 +104,10 @@ document.addEventListener('click', e => {
   if (ed) { Editor.open(ed.dataset.editor); setTab('editor'); }
   if (cp) {
     const m = cp.parentElement.cloneNode(true); m.querySelector('.copy').remove();
-    navigator.clipboard.writeText(m.innerText.trim()).then(() => { cp.textContent = 'Copiado'; setTimeout(() => cp.textContent = 'Copiar', 1200); });
+    navigator.clipboard.writeText(m.innerText.trim()).then(() => { cp.textContent = I18N.t('Copiado'); setTimeout(() => cp.textContent = I18N.t('Copiar'), 1200); });
   }
 });
-const secs = t => isFinite(t) ? t.toFixed(1).replace('.', ',') + ' s' : '';
+const secs = t => isFinite(t) ? t.toLocaleString(I18N.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s' : '';
 document.addEventListener('timeupdate', e => {
   const v = e.target, t = v.parentElement?.querySelector('.vt');
   if (t) t.textContent = `${secs(v.currentTime)} / ${secs(v.duration)}`;
@@ -122,7 +122,7 @@ function addMsg(st, html, cls) {
   st.msgs.querySelector('.empty')?.remove();
   const d = document.createElement('div');
   d.className = cls; d.innerHTML = html;
-  if (cls.startsWith('msg')) d.insertAdjacentHTML('beforeend', '<button class="ghost small copy" title="Copiar">Copiar</button>');
+  if (cls.startsWith('msg')) d.insertAdjacentHTML('beforeend', `<button class="ghost small copy" title="${I18N.t('Copiar')}">${I18N.t('Copiar')}</button>`);
   st.msgs.appendChild(d);
   toEnd(st);
   return d;
@@ -154,7 +154,7 @@ const cut = (s, n = 90) => { s = String(s || '').trim().split('\n')[0]; return s
 // the chat's one-line tool chips, in plain words (the tool name stays in the tooltip)
 const TOOL_WORD = { Bash: 'Comando', PowerShell: 'Comando', Read: 'Lendo', Edit: 'Editando', MultiEdit: 'Editando', Write: 'Escrevendo', Grep: 'Procurando', Glob: 'Procurando',
   WebSearch: 'Pesquisando', WebFetch: 'Abrindo página', Skill: 'Skill', Agent: 'Agente', Task: 'Agente', TodoWrite: 'Lista de tarefas', Monitor: 'Vigiando', ScheduleWakeup: 'Esperando' };
-const toolWord = t => TOOL_WORD[t] || t;
+const toolWord = t => TOOL_WORD[t] ? I18N.t(TOOL_WORD[t]) : t;
 function permWhat(p) {
   const i = p.input || {}, t = p.tool || '', d = i.description && lc(cut(i.description));
   if (t === 'Bash' || t === 'PowerShell') {
@@ -311,8 +311,9 @@ const dur = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `
 function live(st) {
   if (!st.liveEl?.isConnected) { st.liveEl = addMsg(st, '', 'live'); }
   st.msgs.appendChild(st.liveEl);  // stays last
-  const tk = st.thinkTok ? `, ${st.thinkTok >= 1000 ? (st.thinkTok / 1000).toFixed(1).replace('.', ',') + ' mil' : st.thinkTok} tokens de raciocínio` : '';
-  st.liveEl.innerHTML = `<div class="live-head">✻ ${esc(st.doing || (st.booting ? 'Iniciando o Claude' : 'Pensando'))}… ${dur(Date.now() - st.since)}${tk}</div>` +
+  const T = window.I18N?.t || (x => x);
+  const tk = st.thinkTok ? T(`, ${st.thinkTok >= 1000 ? (st.thinkTok / 1000).toLocaleString(I18N.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mil' : st.thinkTok} tokens de raciocínio`) : '';
+  st.liveEl.innerHTML = `<div class="live-head">✻ ${esc(T(st.doing || (st.booting ? 'Iniciando o Claude' : 'Pensando')))}… ${dur(Date.now() - st.since)}${tk}</div>` +
     (st.draftText ? `<div class="msg">${md(st.draftText)}</div>` : '');
   toEnd(st);
 }
@@ -420,7 +421,7 @@ const H = {
     spent(st);
     const at = new Date(e.t * 1000).toLocaleTimeString(I18N.locale, { hour: '2-digit', minute: '2-digit' });
     st.since = 0; endLive(st);
-    addMsg(st, `✻ ${st.stopped ? 'Parado por você depois de' : e.is_error ? 'Parou com erro depois de' : 'Trabalhou por'} ${dur(e.duration_ms || 0)}, ${at}, ${money(turn)}`, 'result');
+    addMsg(st, `✻ ${I18N.t(st.stopped ? 'Parado por você depois de' : e.is_error ? 'Parou com erro depois de' : 'Trabalhou por')} ${dur(e.duration_ms || 0)}, ${at}, ${money(turn)}`, 'result');
     st.stopped = false;
     if (tab !== 'studio' && isCur(st)) refresh();
     if (fresh(e) && st.ep) gateCheck(st, e);
@@ -516,8 +517,8 @@ function limits(L) {
   $('#lim-btn').title = 'Uso do plano Claude: ' + pcts.map(p => `${I18N.t(p[0])} ${p[1]}%`).join(', ');
 }
 setInterval(async () => { try { limits(await (await fetch('/api/limits')).json()); } catch {} }, 60000);
-const kTok = t => t >= 1e6 ? `${(t / 1e6).toFixed(1).replace('.', ',')} mi tokens escritos`
-  : t >= 1000 ? `${(t / 1000).toFixed(1).replace('.', ',')} mil tokens escritos` : `${t} tokens escritos`;
+const kTok = t => t >= 1e6 ? `${(t / 1e6).toLocaleString(I18N.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mi tokens escritos`
+  : t >= 1000 ? `${(t / 1000).toLocaleString(I18N.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mil tokens escritos` : `${t} tokens escritos`;
 const spentText = st => [money(st.costBase + st.procCost), (st.tokBase + st.procTok) && kTok(st.tokBase + st.procTok)].filter(Boolean).join(', ');
 function spent(st) {  // the channel's total, all its episodes
   const el = document.querySelector(`#chlist [data-ch="${st.ch.id}"] .spent`), all = ofCh(st.ch.id);
@@ -962,7 +963,7 @@ const dayName = d => { const a = new Date(), y = new Date(a - 864e5);
   return d.toDateString() === a.toDateString() ? I18N.t('hoje') : d.toDateString() === y.toDateString() ? I18N.t('ontem')
     : d.toLocaleDateString(I18N.locale, { day: 'numeric', month: 'short' }).replace(/\.|\s+de\s+/g, s => s === '.' ? '' : ' '); };
 const hm = t => { const d = new Date(t * 1000); return `${dayName(d)}, ${d.toLocaleTimeString(I18N.locale, { hour: '2-digit', minute: '2-digit' })}`; };
-const mb = b => b > 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+const mb = b => b > 1e6 ? `${(b / 1e6).toLocaleString(I18N.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
 async function loadAssets(st) {
   const ep = st.ep;
   // another episode: drop the old one's files at once instead of showing them while the new ones load
@@ -1164,7 +1165,7 @@ function renderBar() {
     : btn('ghost back', 'data-go="ov"', '<span aria-hidden="true">←</span> Visão geral');
   setHtml(bar, `<div class="pbar-in">${back}<div class="pbar-act">${a ? actHtml(a) : `<span class="act-note">${esc(note)}</span>`}</div></div>`);
 }
-const copyBox = (h, t) => `<div class="infobox"><h3>${h}</h3><div class="info-txt">${esc(t)}<button class="ghost small copy">Copiar</button></div></div>`;
+const copyBox = (h, t) => `<div class="infobox"><h3>${h}</h3><div class="info-txt">${esc(t)}<button class="ghost small copy">${I18N.t('Copiar')}</button></div></div>`;
 const vcard = (f, title) => `<div class="vcard"><div class="vcard-h"><strong>${esc(title)}</strong><span>${hm(f.at)}</span></div>${vid(f)}</div>`;
 
 // ---------- plain words for each step: "Roteiro v2 · há 1 dia"; the file name and exact time go in the tooltip ----------
@@ -1565,7 +1566,7 @@ function renderStudy(ch) {
   if (!s) return setHtml(box, '');
   const [c, word, help] = STUDY[s.state] || STUDY.studying;
   setHtml(box, `<details class="study"${s.state === 'ready' ? '' : ' open'}>
-    <summary><span class="eyebrow">Estilo</span><strong>${esc(ch.name)}</strong><span class="pg-state ${c}">${word}</span></summary>
+    <summary><span class="eyebrow">Estilo</span><strong>${esc(ch.name)}</strong><span class="pg-state ${c}">${word}</span><span class="study-tg"><span>Ver estilo</span><span>Ocultar</span></span></summary>
     <p class="study-help">${help}</p>
     ${s.frames.length ? `<div class="study-frames">${s.frames.map(f => `<a href="${esc(f.url)}" target="_blank" title="${esc(f.name)}"><img src="${esc(thumb(f))}" alt="${esc(f.name)}" loading="lazy"></a>`).join('')}</div>` : ''}
     ${s.md.trim() ? `<div class="study-doc">${mdDoc(s.md)}</div>` : ''}

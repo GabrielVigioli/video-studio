@@ -664,8 +664,8 @@ pre.credit { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.55 var(--mono)
 .study summary .eyebrow { margin: 0; }
 .study summary strong { font-size: 16px; font-weight: 600; }
 .study summary .pg-state { align-self: center; }
-.study summary::after { content: "Ver estilo"; margin-left: auto; color: var(--text-dim); font-size: 13px; font-weight: 500; }
-.study[open] summary::after { content: "Ocultar"; }
+.study-tg { margin-left: auto; color: var(--text-dim); font-size: 13px; font-weight: 500; }
+.study[open] .study-tg > :first-child, .study:not([open]) .study-tg > :last-child { display: none; }
 .study-doc { max-width: 72ch; margin-top: 16px; padding: 16px 20px; border-radius: var(--radius-sm); background: var(--bg); line-height: 1.55; font-size: 14px; }
 .study-doc h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .study-doc h4, .study-doc h5 { margin: 16px 0 6px; font-size: 14px; font-weight: 600; }
