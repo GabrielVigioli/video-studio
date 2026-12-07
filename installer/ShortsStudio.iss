@@ -2,7 +2,15 @@
 ; (Python 3.13 + pywebview, ffmpeg, yt-dlp, Claude Code), then makes the shortcuts.
 ; Build: "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ShortsStudio.iss  ->  installer\Output\VideoStudioSetup.exe
 
-#define AppVer "1.2.0"
+#define AppVer "1.2.1"
+
+; The app passes its own tests before it is packed: check.py, test_*.py and a first boot, on a clean copy of the tracked files.
+; To work on the installer alone: ISCC /DNoSmoke installer\ShortsStudio.iss
+#ifndef NoSmoke
+  #if Exec("python", "installer\smoke.py", AddBackslash(SourcePath) + "..", 1, SW_HIDE) != 0
+    #error The tests failed, so no installer was built. Run "python installer\smoke.py", fix what it shows, then build again.
+  #endif
+#endif
 
 [Setup]
 AppId={{8C3E52B4-6A1D-4F1E-9B9B-5D2F0C7A31E7}
@@ -95,7 +103,9 @@ Source: "..\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; \
   Excludes: ".git\*,.gitignore,check.py,test_*.py,make_icon.py,docs\*,.superpowers\*,.github\*,installer\Output\*,videos\*,deliveries\*,entregas\*,logs\*,.claude\*,__pycache__\*,*.pyc,channels.json,prefs.json,HANDOFF.md,dar_permissoes.py,menos_perguntas.py,modo_auto.py,refinar_perguntas.py,mover_videos.ps1,keys.json,remote.json,youtube.json,instagram.json,exports\*,my_channels.py,research\*,.serena\*,installer\smoke.py"
 
 [Run]
-Filename: "{userprograms}\Video Studio.lnk"; Description: "{cm:Launch}"; Flags: postinstall shellexec nowait skipifsilent
+; Opened through the 64-bit cmd, not by Setup itself: Setup is a 32-bit program, and a 32-bit program reads a shortcut to
+; "C:\Program Files\Python3xx\pythonw.exe" as "C:\Program Files (x86)\...", which is not there ("ShellExecuteEx failed; code 3").
+Filename: "{sys}\cmd.exe"; Parameters: "/c start """" ""{userprograms}\Video Studio.lnk"""; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runhidden
 
 [UninstallDelete]
 Type: files; Name: "{userdesktop}\Video Studio.lnk"

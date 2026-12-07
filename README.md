@@ -328,8 +328,8 @@ If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert t
 
 ## Development
 
-- `python check.py`, `python test_engine.py` and `python test_editor.py` run the tests. They work on temp folders, never on your channels.
-- `app.py` reads top to bottom: channels, episodes and their files, Claude sessions, HTTP. The comment above `CHANNELS` describes a channel and the episode folder layout.
+- `python check.py`, `python test_engine.py`, `python test_editor.py` and `python test_routes.py` run the tests. They work on temp folders, never on your channels. `python installer/smoke.py` runs all of them on a clean copy and starts the app once; the installer build runs it first and stops if it fails.
+- The code is one topic per file, listed at the top of `app.py`. The comment above `CHANNELS` in `config.py` describes a channel and the episode folder layout. A new HTTP route is one function in `routes.py` plus one `expect(...)` line in `test_routes.py`.
 - `python make_icon.py` rebuilds `ui/icon.ico` and `ui/icon.png`.
 - The setup is `installer/ShortsStudio.iss` ([Inno Setup 6](https://jrsoftware.org/isinfo.php)) plus `installer/deps.ps1`, one step per dependency. Build it with `ISCC installer\ShortsStudio.iss`; the exe lands in `installer/Output/`.
 - Translations live in `ui/lang/en.js` and `ui/lang/es.js`: Portuguese source text on the left, translation on the right; `{}` stands for a value. `ui/i18n.js` applies them as the UI renders.

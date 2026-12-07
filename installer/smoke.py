@@ -3,6 +3,7 @@
 Copies the tracked files (minus the author's own channel list, as the installer does), points USERPROFILE/HOME at an
 empty folder so no skill, key or login of this PC leaks in, then runs the self-checks and boots the server once.
 Run: python installer/smoke.py    (needs ffmpeg on PATH; Claude does not have to be logged in)
+The installer build runs it first and stops when it fails (installer/ShortsStudio.iss).
 """
 import json, os, shutil, subprocess, sys, tempfile, urllib.request
 
@@ -33,7 +34,7 @@ def main():
             shutil.copy2(os.path.join(ROOT, f), os.path.join(app_dir, f))
         env = {**os.environ, "USERPROFILE": home, "HOME": home, "SS_PORT": "0", "PYTHONDONTWRITEBYTECODE": "1"}
         for k in [k for k in env if k.endswith("_API_KEY")]: env.pop(k)  # keys of this PC are not on a new one
-        for step in (["check.py"], ["test_engine.py"], ["test_editor.py"], ["-c", BOOT]):
+        for step in (["check.py"], ["test_engine.py"], ["test_editor.py"], ["test_routes.py"], ["-c", BOOT]):
             p = subprocess.run([sys.executable, *step], cwd=app_dir, env=env, capture_output=True, text=True, errors="replace")
             out = (p.stdout + p.stderr).strip()
             print(f"--- {step[0]}: {'ok' if p.returncode == 0 else 'FAILED'}\n" + "\n".join(out.splitlines()[-4:]))

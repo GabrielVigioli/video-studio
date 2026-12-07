@@ -1,8 +1,8 @@
-"""Engine pack import (app.import_engine) against temp dirs, never the real videos/, skills or channels.json. python test_engine.py"""
+"""Engine pack import (channels.import_engine) against temp dirs, never the real videos/, skills or channels.json. python test_engine.py"""
 import os, sys, json, tempfile, zipfile
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import app
-t = tempfile.mkdtemp(); app.VIDEOS, app.SKILLS, app.CHJSON = t + r"\videos", t + r"\skills", t + r"\channels.json"
-os.makedirs(app.VIDEOS)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import app, config, episodes, analytics, channels, automation, sessions
+t = tempfile.mkdtemp(); config.VIDEOS, config.SKILLS, config.CHJSON = t + r"\videos", t + r"\skills", t + r"\channels.json"
+os.makedirs(config.VIDEOS)
 def pack(name, files):
     p = os.path.join(t, name)
     with zipfile.ZipFile(p, "w") as z:
@@ -11,67 +11,67 @@ def pack(name, files):
 man = {"id": "quick_tales", "name": "Quick Tales", "about": "Fast stories", "skill": "quicktales-video", "version": "1.0",
        "needs": {"programs": ["blender_xyz"], "env": ["NOPE_KEY"]}}
 good = pack("g.zip", {"qt/engine.json": json.dumps(man), "qt/skill/SKILL.md": "# s", "qt/engine/_engine/make.py": "print(1)", "qt/README.md": "x"})
-r, e = app.import_engine(good); print("1", r, e)
+r, e = channels.import_engine(good); print("1", r, e)
 assert r["files"] == 2 and r["missing"] == ["blender_xyz", "NOPE_KEY"]
-assert os.path.isfile(app.SKILLS + r"\quicktales-video\SKILL.md") and os.path.isfile(app.VIDEOS + r"\quick_tales\_engine\make.py")
-assert app.CH["quick_tales"]["layout"] == "generic" and json.load(open(app.CHJSON))[0]["engine"] == "1.0"
-r, e = app.import_engine(good); print("2", r, e); assert e[1] == 409 and e[0]["exists"] == "Quick Tales"
+assert os.path.isfile(config.SKILLS + r"\quicktales-video\SKILL.md") and os.path.isfile(config.VIDEOS + r"\quick_tales\_engine\make.py")
+assert config.CH["quick_tales"]["layout"] == "generic" and json.load(open(config.CHJSON))[0]["engine"] == "1.0"
+r, e = channels.import_engine(good); print("2", r, e); assert e[1] == 409 and e[0]["exists"] == "Quick Tales"
 man["version"] = "1.1"; good2 = pack("g2.zip", {"engine.json": json.dumps(man), "skill/SKILL.md": "# s2", "engine/_engine/make.py": "print(2)"})
-r, e = app.import_engine(good2, True); print("3", r, e)
-assert open(app.SKILLS + r"\quicktales-video\SKILL.md").read() == "# s2" and len(json.load(open(app.CHJSON))) == 1 and app.CH["quick_tales"]["engine"] == "1.1"
+r, e = channels.import_engine(good2, True); print("3", r, e)
+assert open(config.SKILLS + r"\quicktales-video\SKILL.md").read() == "# s2" and len(json.load(open(config.CHJSON))) == 1 and config.CH["quick_tales"]["engine"] == "1.1"
 bad = pack("b.zip", {"engine.json": json.dumps({**man, "id": "evil"}), "skill/SKILL.md": "x", "engine/../../../escape.txt": "x"})
-r, e = app.import_engine(bad); print("4", e); assert e[1] == 400 and not os.path.exists(os.path.join(t, "escape.txt"))
-app.CH["older"] = {"id": "older", "name": "Older", "cwd": t, "layout": "generic"}  # a channel that does not come from channels.json keeps its id
-r, e = app.import_engine(pack("c.zip", {"engine.json": json.dumps({**man, "id": "older"}), "skill/SKILL.md": "x"})); print("5", e); assert e[1] == 409
-r, e = app.import_engine(pack("d.zip", {"x.txt": "1"})); print("6", e); assert e[1] == 400
-r, e = app.import_engine(os.path.join(t, "channels.json")); print("7", e); assert e[1] == 400
-app.EPCONV = os.path.join(t, "episodes.json")
-c, e = app.new_channel("Del Me", "", "a style"); assert not e
-os.makedirs(os.path.join(app.SKILLS, c["skill"])); open(os.path.join(app.SKILLS, c["skill"], "SKILL.md"), "w").write("x")
-assert app.delete_channel("del_me") is None  # "Excluir estilo": folder and skill to the Recycle Bin, gone from channels.json
-assert "del_me" not in app.CH and not os.path.exists(c["cwd"]) and not os.path.exists(os.path.join(app.SKILLS, c["skill"]))
-assert all(u["id"] != "del_me" for u in json.load(open(app.CHJSON)))
-if app.my_channels: assert app.delete_channel(app.my_channels.CHANNELS[0]["id"])[1] == 400  # built-in channels (my_channels.py) stay
+r, e = channels.import_engine(bad); print("4", e); assert e[1] == 400 and not os.path.exists(os.path.join(t, "escape.txt"))
+config.CH["older"] = {"id": "older", "name": "Older", "cwd": t, "layout": "generic"}  # a channel that does not come from channels.json keeps its id
+r, e = channels.import_engine(pack("c.zip", {"engine.json": json.dumps({**man, "id": "older"}), "skill/SKILL.md": "x"})); print("5", e); assert e[1] == 409
+r, e = channels.import_engine(pack("d.zip", {"x.txt": "1"})); print("6", e); assert e[1] == 400
+r, e = channels.import_engine(os.path.join(t, "channels.json")); print("7", e); assert e[1] == 400
+sessions.EPCONV = os.path.join(t, "episodes.json")
+c, e = channels.new_channel("Del Me", "", "a style"); assert not e
+os.makedirs(os.path.join(config.SKILLS, c["skill"])); open(os.path.join(config.SKILLS, c["skill"], "SKILL.md"), "w").write("x")
+assert channels.delete_channel("del_me") is None  # "Excluir estilo": folder and skill to the Recycle Bin, gone from channels.json
+assert "del_me" not in config.CH and not os.path.exists(c["cwd"]) and not os.path.exists(os.path.join(config.SKILLS, c["skill"]))
+assert all(u["id"] != "del_me" for u in json.load(open(config.CHJSON)))
+if config.my_channels: assert channels.delete_channel(config.my_channels.CHANNELS[0]["id"])[1] == 400  # built-in channels (my_channels.py) stay
 # "Excluir episódio": its folder and its deliveries go to the Recycle Bin; the engine, other episodes and a working one stay
-app.ENTREGAS, app.LAYOUT = os.path.join(t, "deliveries"), os.path.join(t, "layout.json")
-qt = app.CH["quick_tales"]
+config.ENTREGAS, episodes.LAYOUT = os.path.join(t, "deliveries"), os.path.join(t, "layout.json")
+qt = config.CH["quick_tales"]
 for ep in ("ep_a", "ep_b"): os.makedirs(os.path.join(qt["cwd"], ep, "entrega")); open(os.path.join(qt["cwd"], ep, "entrega", "v.mp4"), "w").write("x")
-app.collect(qt, "ep_a", [os.path.join(qt["cwd"], "ep_a", "entrega", "v.mp4")])
-json.dump({"quick_tales": {"order": ["ep_b", "ep_a"], "posted": ["ep_a"]}}, open(app.LAYOUT, "w"))
-assert app.delete_episode("quick_tales", "ep_a") is None
-assert not os.path.exists(os.path.join(qt["cwd"], "ep_a")) and not os.path.exists(os.path.join(app.ENTREGAS, "Quick Tales", "ep_a"))
+episodes.collect(qt, "ep_a", [os.path.join(qt["cwd"], "ep_a", "entrega", "v.mp4")])
+json.dump({"quick_tales": {"order": ["ep_b", "ep_a"], "posted": ["ep_a"]}}, open(episodes.LAYOUT, "w"))
+assert channels.delete_episode("quick_tales", "ep_a") is None
+assert not os.path.exists(os.path.join(qt["cwd"], "ep_a")) and not os.path.exists(os.path.join(config.ENTREGAS, "Quick Tales", "ep_a"))
 assert os.path.isfile(os.path.join(qt["cwd"], "_engine", "make.py")) and os.path.isdir(os.path.join(qt["cwd"], "ep_b"))
-assert json.load(open(app.LAYOUT))["quick_tales"] == {"order": ["ep_b"], "posted": []}
-assert app.delete_episode("quick_tales", "ep_a")[1] == 404 and app.delete_episode("quick_tales", "_engine")[1] == 404
-app.convs["quick_tales:ep_b"] = type("Busy", (), {"running": True})()
-assert app.delete_episode("quick_tales", "ep_b")[1] == 409 and os.path.isdir(os.path.join(qt["cwd"], "ep_b"))
-app.convs.pop("quick_tales:ep_b")
+assert json.load(open(episodes.LAYOUT))["quick_tales"] == {"order": ["ep_b"], "posted": []}
+assert channels.delete_episode("quick_tales", "ep_a")[1] == 404 and channels.delete_episode("quick_tales", "_engine")[1] == 404
+sessions.convs["quick_tales:ep_b"] = type("Busy", (), {"running": True})()
+assert channels.delete_episode("quick_tales", "ep_b")[1] == 409 and os.path.isdir(os.path.join(qt["cwd"], "ep_b"))
+sessions.convs.pop("quick_tales:ep_b")
 print("DELETE_EP_OK")
 print("ENGINE_OK")
 
 # the example channel: install it as the + dialog does, make a 2-beat episode with its engine, read it back like the app
 import shutil, subprocess
-r, e = app.import_engine(shutil.make_archive(os.path.join(t, "ex"), "zip", app.EXAMPLE)); assert not e, e
-c = app.CH["starter"]; ep = os.path.join(c["cwd"], "two_beats"); os.makedirs(ep)
+r, e = channels.import_engine(shutil.make_archive(os.path.join(t, "ex"), "zip", config.EXAMPLE)); assert not e, e
+c = config.CH["starter"]; ep = os.path.join(c["cwd"], "two_beats"); os.makedirs(ep)
 open(os.path.join(ep, "script_v1.md"), "w").write("## TITLE\nTwo Beats\n\n## DESCRIPTION\nA test.\n\n## BEATS\n1. Cats sleep a lot.\n2. About sixteen hours a day.\n")
 for s in ("voice", "stills", "test", "final", "deliver"):
     subprocess.run([sys.executable, os.path.join(c["cwd"], "_engine", "make.py"), s, "two_beats"], cwd=c["cwd"], check=True)
-st = app.status(c, "two_beats", ep); assert st["delivered"] and {"voice", "stills", "test", "final"} <= set(st["done"]), st
-assert app.info(c, "two_beats", ep) == {"title": "Two Beats", "desc": "A test.", "tags": []}
-tl = __import__("editor").timeline(c["id"], ep, app.assets(c, "two_beats", ep), None)
+st = episodes.status(c, "two_beats", ep); assert st["delivered"] and {"voice", "stills", "test", "final"} <= set(st["done"]), st
+assert episodes.info(c, "two_beats", ep) == {"title": "Two Beats", "desc": "A test.", "tags": []}
+tl = __import__("editor").timeline(c["id"], ep, episodes.assets(c, "two_beats", ep), None)
 assert [b["n"] for b in tl["lanes"]["beats"]] == [1, 2] and len(tl["lanes"]["words"]) == 9 and not tl["stale"], tl["lanes"]
 print("STARTER_OK")
 
 # Exportar engine: the channel minus its episodes, reference videos and secrets; it imports back over itself
-app.EXPORTS = os.path.join(t, "exports")
+channels.EXPORTS = os.path.join(t, "exports")
 os.makedirs(os.path.join(c["cwd"], "_style", "refs")); open(os.path.join(c["cwd"], "_style", "refs", "ref.mp4"), "w").write("x")
 open(os.path.join(c["cwd"], ".env"), "w").write("KEY=1"); open(os.path.join(c["cwd"], "youtube.json"), "w").write("{}")
-out, n, size, warn = app.export_engine(c)
+out, n, size, warn = channels.export_engine(c)
 names = zipfile.ZipFile(out).namelist()
 assert "engine.json" in names and "skill/SKILL.md" in names and "engine/_engine/make.py" in names, names
 assert not [x for x in names if "two_beats" in x or "refs/" in x or x.endswith((".env", "youtube.json"))], names
 assert json.loads(zipfile.ZipFile(out).read("engine.json"))["id"] == "starter"
-r, e = app.import_engine(out, True); assert not e, e
+r, e = channels.import_engine(out, True); assert not e, e
 print("EXPORT_OK")
 
 # a caption fix from the Speech lane lands in out/timeline.json (word found by text and start time)
@@ -79,13 +79,13 @@ import editor
 w0 = tl["lanes"]["words"][0]
 assert not editor.set_word(ep, w0["w"], "Dogs", w0["t0"] + 1, tl["video"]["path"])  # wrong time: untouched
 assert editor.set_word(ep, w0["w"], "Dogs", w0["t0"], tl["video"]["path"])
-assert editor.timeline(c["id"], ep, app.assets(c, "two_beats", ep), None)["lanes"]["words"][0]["w"] == "Dogs"
+assert editor.timeline(c["id"], ep, episodes.assets(c, "two_beats", ep), None)["lanes"]["words"][0]["w"] == "Dogs"
 assert not editor.set_word(os.path.join(t, "nowhere"), "a", "b", 0)
 print("WORD_OK")
 
 # review contract: each video's own sidecar (stills with shot/t, checks), caption fix in it, ffmpeg checks,
 # the engine's commands run by the app, notes Claude marks fixed
-A = app.assets(c, "two_beats", ep)
+A = episodes.assets(c, "two_beats", ep)
 test_mp4 = next(v["path"] for v in A["video"]["tries"] if v["name"] == "test_v1.mp4")
 tl1 = editor.timeline(c["id"], ep, A, test_mp4)
 assert tl1["lanes"]["file"].endswith("test_v1.json") and not tl1["stale"], tl1["lanes"].get("file")
@@ -98,36 +98,36 @@ assert next(w for w in json.load(open(os.path.join(ep, "out", "timeline.json"), 
 iss = editor.issues(test_mp4, os.path.join(t, "issues"))
 assert set(iss) == {"items", "lufs", "peak"} and iss["lufs"] is not None and all(i["t1"] >= i["t"] for i in iss["items"]), iss
 assert editor.issues(test_mp4, os.path.join(t, "issues")) == iss  # cached
-assert app.CH["starter"]["commands"]["frame"] and json.loads(zipfile.ZipFile(out).read("engine.json"))["commands"] == app.CH["starter"]["commands"]
-app.LOGS = t; c = app.CH["starter"]
+assert config.CH["starter"]["commands"]["frame"] and json.loads(zipfile.ZipFile(out).read("engine.json"))["commands"] == config.CH["starter"]["commands"]
+config.LOGS = t; c = config.CH["starter"]
 # a channel made in the app has no pack: its own engine.json in the channel folder gives the commands, read live
 made = {"id": "made", "cwd": os.path.join(t, "made"), "layout": "generic"}; os.makedirs(made["cwd"])
-assert app.commands(made) == {}
+assert channels.commands(made) == {}
 json.dump({"commands": {"frame": "python x.py {ep} {t}", "rm": "del *"}}, open(os.path.join(made["cwd"], "engine.json"), "w"))
-assert app.commands(made) == {"frame": "python x.py {ep} {t}"}  # only the known names
+assert channels.commands(made) == {"frame": "python x.py {ep} {t}"}  # only the known names
 open(os.path.join(made["cwd"], "engine.json"), "w").write("{broken")
-assert app.commands({**made, "commands": {"test": "a"}}) == {"test": "a"}  # unreadable file: what the channel list gave
-assert app.commands(c) == c["commands"]
+assert channels.commands({**made, "commands": {"test": "a"}}) == {"test": "a"}  # unreadable file: what the channel list gave
+assert channels.commands(c) == c["commands"]
 def done(run):
     while run["code"] is None: __import__("time").sleep(0.3)
     return run
-fr = app.engine_cmd(c, "two_beats", "frame", 1.0)
-try: app.engine_cmd(c, "two_beats", "test"); assert False  # one command at a time per channel
+fr = channels.engine_cmd(c, "two_beats", "frame", 1.0)
+try: channels.engine_cmd(c, "two_beats", "test"); assert False  # one command at a time per channel
 except RuntimeError as e: assert str(e) == "busy"
 assert done(fr)["code"] == 0 and fr["png"].endswith("frame_1_00.png") and os.path.isfile(fr["png"]), fr
-assert "frame_1_00.png" in {s["name"] for s in app.assets(c, "two_beats", ep)["stills"]["tries"]}  # the editor opens it by name
+assert "frame_1_00.png" in {s["name"] for s in episodes.assets(c, "two_beats", ep)["stills"]["tries"]}  # the editor opens it by name
 # argv: the app's own python, {ep} as the episode folder (channels with "eps"), Windows paths kept, other programs refused
-a = app.engine_args(c, 'python "C:\\x y\\m.py" {ep} {t}', os.path.join("episodes", "two_beats"), 1.5)
+a = channels.engine_args(c, 'python "C:\\x y\\m.py" {ep} {t}', os.path.join("episodes", "two_beats"), 1.5)
 assert os.path.isfile(a[0]) and a[1:] == ["C:\\x y\\m.py", os.path.join("episodes", "two_beats"), "1.50"], a
 for bad_cmd in ("powershell -c x", "C:\\Windows\\System32\\cmd.exe /c x", "..\\evil.exe"):
-    try: app.engine_args(c, bad_cmd, "e", 0); assert False, bad_cmd
+    try: channels.engine_args(c, bad_cmd, "e", 0); assert False, bad_cmd
     except ValueError: pass
-bad = done(app.engine_cmd(c, "two_beats", "frame", 99))
+bad = done(channels.engine_cmd(c, "two_beats", "frame", 99))
 assert bad["code"] and "png" not in bad and "outside" in bad["out"], bad
-try: app.engine_cmd(c, "two_beats", "nope"); assert False
+try: channels.engine_cmd(c, "two_beats", "nope"); assert False
 except ValueError: pass
-run = done(app.engine_cmd(c, "two_beats", "test"))
-assert run["code"] == 0 and any(v["name"] == "test_v2.mp4" for v in app.assets(c, "two_beats", ep)["video"]["tries"]), run.get("out")
+run = done(channels.engine_cmd(c, "two_beats", "test"))
+assert run["code"] == 0 and any(v["name"] == "test_v2.mp4" for v in episodes.assets(c, "two_beats", ep)["video"]["tries"]), run.get("out")
 assert os.path.isfile(os.path.join(ep, "out", "test_v2.json"))
 home = editor.notes_home(ep, t, "starter", "two_beats")
 n1 = editor.save_note(home, {"video": "test_v1.mp4", "t0": 1, "t1": 1.5, "text": "too dark", "anchor": {"a0": {"b": 1, "w": "cats", "k": 0, "off": 0.1}, "a1": None}})
@@ -140,18 +140,18 @@ assert subprocess.run([sys.executable, editor.__file__, "fixed", home, "x.mp4", 
 print("REVIEW_OK")
 
 # episode queue: the next topic starts only when the channel is free
-app.QUEUE, app.LOGS, app.LAYOUT = os.path.join(t, "queue.json"), t, os.path.join(t, "layout.json")
-app.epconv = dict
+automation.QUEUE, config.LOGS, episodes.LAYOUT = os.path.join(t, "queue.json"), t, os.path.join(t, "layout.json")
+sessions.epconv = dict
 said = []
 class Fake:
     running, session_id, ch = False, None, c
     def say(self, text): said.append(text)
     def alive(self): return False
-app.conv = lambda cid, ep: app.convs.setdefault(f"{cid}:{ep}", Fake())
-assert app.queue_set("starter", [" cats ", "", "x" * 400, "dogs"]) == ["cats", "x" * 300, "dogs"]
-app.queue_tick(); assert len(said) == 1 and "cats" in said[0] and app.queue_get()["starter"][0] == "x" * 300
-app.convs["starter:new"].session_id = "s1"; app.queue_tick(); assert len(said) == 1  # a new episode under way: wait
-app.convs.clear(); app.queue_tick(); assert len(said) == 2
+sessions.conv = lambda cid, ep: sessions.convs.setdefault(f"{cid}:{ep}", Fake())
+assert automation.queue_set("starter", [" cats ", "", "x" * 400, "dogs"]) == ["cats", "x" * 300, "dogs"]
+automation.queue_tick(); assert len(said) == 1 and "cats" in said[0] and automation.queue_get()["starter"][0] == "x" * 300
+sessions.convs["starter:new"].session_id = "s1"; automation.queue_tick(); assert len(said) == 1  # a new episode under way: wait
+sessions.convs.clear(); automation.queue_tick(); assert len(said) == 2
 print("QUEUE_OK")
 
 # YouTube against a fake Google: connect, upload, numbers, token refresh, link parsing
@@ -212,13 +212,13 @@ assert youtube.upload("starter", mp4, "Two <Beats>", "d", "public", "2030-01-01T
 meta = json.loads(next(b for m, p, b in seen if p.startswith("/up")))
 assert meta["snippet"]["title"] == "Two Beats" and meta["status"] == {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "publishAt": "2030-01-01T10:00:00Z"}
 assert next(b for m, p, b in seen if m == "PUT") == os.path.getsize(mp4)
-app.set_youtube(c, "two_beats", {"id": "abcdefghijk"})
-assert app.status(c, "two_beats", ep)["yt"]["id"] == "abcdefghijk" and json.load(open(app.LAYOUT))["starter"]["posted"] == ["two_beats"]
+episodes.set_youtube(c, "two_beats", {"id": "abcdefghijk"})
+assert episodes.status(c, "two_beats", ep)["yt"]["id"] == "abcdefghijk" and json.load(open(episodes.LAYOUT))["starter"]["posted"] == ["two_beats"]
 d = youtube.load(); d["channels"]["starter"]["exp"] = 0; youtube.save(d)  # expired: the next call refreshes the token first
-assert app.yt_stats(c) == {"abcdefghijk": {"views": 1200, "likes": 30, "comments": 0, "avg_pct": 61.2, "avg_s": 22}}
+assert analytics.yt_stats(c) == {"abcdefghijk": {"views": 1200, "likes": 30, "comments": 0, "avg_pct": 61.2, "avg_s": 22}}
 assert any("refresh_token" in str(b) for m, p, b in seen if p == "/token")
 assert youtube.retention("starter", "abcdefghijk") == [[0.01, 1.1], [0.5, 0.62], [1.0, 0.4]]
-rep = app.yt_report(c); v = rep["videos"][0]  # the channel report Claude reads: every upload tied to its episode
+rep = analytics.yt_report(c); v = rep["videos"][0]  # the channel report Claude reads: every upload tied to its episode
 assert (v["episode"], v["duration_s"], v["avg_pct"], v["avg_s"], v["subs"], v["retention"]["0.05"], v["retention"]["1.0"]) == ("two_beats", 45, 61.2, 22, 4, 1.1, 0.4)
 assert rep["channel"]["subscribers"] == 10 and rep["traffic"] == {"SHORTS": 90, "YT_SEARCH": 10} and len(rep["daily"]) == 2 and not rep["errors"], rep["errors"]
 assert len(rep["traffic_daily"]) == 3 and rep["audience"]["28"]["country"] == {"BR": 70, "US": 30} and rep["audience"]["7"]["device"] == {}
@@ -227,42 +227,42 @@ rep2 = youtube.report("starter", prev=rep, progress=lambda t: None)  # a video u
 assert rep2["videos"][0]["retention"]["1.0"] == 0.4
 vd = youtube.video("starter", "abcdefghijk", "2026-11-01")  # one video's dashboard page
 assert vd["retention"] == [[0.01, 1.1, 0.6], [1.0, 0.4, 0.55]] and len(vd["daily"]) == 2 and not vd["errors"], vd
-app.REPORTS[c["id"]] = {"running": True}; open(os.path.join(c["cwd"], "_analytics", "ANALISE.md"), "w", encoding="utf-8").write("old")
-said, resets, _conv = [], [], app.conv
-app.conv = lambda *a: type("C", (), {"say": lambda self, m: said.append(m), "reset": lambda self: resets.append(a), "running": False})()
-app.yt_report_job(c, True)  # "Nova análise": the old analysis is archived, Claude is asked, the job ends
-assert app.REPORTS[c["id"]]["running"] is False and not app.REPORTS[c["id"]]["error"] and said
-assert [app.an_read(c, "analises/" + n) for n in app.an_history(c)] == ["old"] and app.an_current(c) == (None, None) and "ANALISE.json" in said[0]
+analytics.REPORTS[c["id"]] = {"running": True}; open(os.path.join(c["cwd"], "_analytics", "ANALISE.md"), "w", encoding="utf-8").write("old")
+said, resets, _conv = [], [], sessions.conv
+sessions.conv = lambda *a: type("C", (), {"say": lambda self, m: said.append(m), "reset": lambda self: resets.append(a), "running": False})()
+analytics.yt_report_job(c, True)  # "Nova análise": the old analysis is archived, Claude is asked, the job ends
+assert analytics.REPORTS[c["id"]]["running"] is False and not analytics.REPORTS[c["id"]]["error"] and said
+assert [analytics.an_read(c, "analises/" + n) for n in analytics.an_history(c)] == ["old"] and analytics.an_current(c) == (None, None) and "ANALISE.json" in said[0]
 open(os.path.join(c["cwd"], "_analytics", "ANALISE.json"), "w", encoding="utf-8").write('{"headline": "H", "summary": "S", "cards": []}')
-assert app.an_current(c)[1]["headline"] == "H" and app.an_head(app.an_current(c)[1]) == {"title": "H", "summary": "S"}
-app.REPORTS[c["id"]] = {"running": True}; app.yt_report_job(c, True)  # the cards move to the history too
-assert len(app.an_history(c)) == 2 and app.an_current(c) == (None, None) and len(resets) == 2  # each analysis: a new chat
+assert analytics.an_current(c)[1]["headline"] == "H" and analytics.an_head(analytics.an_current(c)[1]) == {"title": "H", "summary": "S"}
+analytics.REPORTS[c["id"]] = {"running": True}; analytics.yt_report_job(c, True)  # the cards move to the history too
+assert len(analytics.an_history(c)) == 2 and analytics.an_current(c) == (None, None) and len(resets) == 2  # each analysis: a new chat
 open(os.path.join(c["cwd"], "_analytics", "ANALISE.json"), "w", encoding="utf-8").write('{"headline": "H", "next": [{"do": "Hook in 1 s"}]}')
-todo = app.an_todo(c); assert todo["items"] == [{"do": "Hook in 1 s", "why": "", "done": False}]
-app.REPORTS[c["id"]] = {"running": True}; app.yt_report_job(c, True)  # the next analysis checks the last one's suggestions
+todo = analytics.an_todo(c); assert todo["items"] == [{"do": "Hook in 1 s", "why": "", "done": False}]
+analytics.REPORTS[c["id"]] = {"running": True}; analytics.yt_report_job(c, True)  # the next analysis checks the last one's suggestions
 assert "Hook in 1 s" in said[-1] and "followup" in said[-1]
 vid = rep["videos"][0]["id"]
-assert app.an_video_job(c, vid) and resets[-1] == (c["id"], "_an_" + vid)  # one video: its own chat, its own folder
-assert "videos\\" + vid + "\\ANALISE.json" in said[-1] and os.path.isfile(os.path.join(app.an_dir(c, vid), "video.json"))
-assert app.AN_EP.fullmatch("_an_" + vid) and "videos" in app.Claude(c, "_an_" + vid)._prompt()
+assert analytics.an_video_job(c, vid) and resets[-1] == (c["id"], "_an_" + vid)  # one video: its own chat, its own folder
+assert "videos\\" + vid + "\\ANALISE.json" in said[-1] and os.path.isfile(os.path.join(analytics.an_dir(c, vid), "video.json"))
+assert analytics.AN_EP.fullmatch("_an_" + vid) and "videos" in sessions.Claude(c, "_an_" + vid)._prompt()
 # posting freezes the checklist; 48 h later the first analysis runs by itself, only once
 open(os.path.join(c["cwd"], "_analytics", "ANALISE.json"), "w", encoding="utf-8").write('{"headline": "H", "next": [{"do": "Hook in 1 s"}]}')
-app.set_youtube(c, "two_beats", {"id": vid, "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 50 * 3600))})
-assert app.ep_meta(ep)["todo"]["items"][0]["do"] == "Hook in 1 s"
-n = len(said); app.an_auto_tick(); assert len(said) == n + 1 and app.ep_meta(ep)["auto_an"]["asked"]
-open(os.path.join(app.an_dir(c, vid), "ANALISE.json"), "w", encoding="utf-8").write('{"headline": "V"}')
-os.utime(os.path.join(app.an_dir(c, vid), "ANALISE.json"), (time.time() + 5,) * 2)
-app.an_auto_tick(); assert len(said) == n + 1 and app.ep_meta(ep)["auto_an"]["told"]  # told once, never asked again
-app.an_auto_tick(); assert len(said) == n + 1
-assert app.an_state(c, vid)["analysis"] == {"headline": "V"} and any(o["ch"] == c["id"] for o in app.overview())
-app.set_youtube(c, "two_beats", {"id": vid, "at": "2020-01-01 10:00"}); e2 = app.ep_meta(ep); e2.pop("auto_an")
-open(os.path.join(ep, "episode.json"), "w", encoding="utf-8").write(json.dumps(e2)); app.an_auto_tick(); assert len(said) == n + 1  # old video: left alone
-app.conv = _conv
+episodes.set_youtube(c, "two_beats", {"id": vid, "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 50 * 3600))})
+assert analytics.ep_meta(ep)["todo"]["items"][0]["do"] == "Hook in 1 s"
+n = len(said); analytics.an_auto_tick(); assert len(said) == n + 1 and analytics.ep_meta(ep)["auto_an"]["asked"]
+open(os.path.join(analytics.an_dir(c, vid), "ANALISE.json"), "w", encoding="utf-8").write('{"headline": "V"}')
+os.utime(os.path.join(analytics.an_dir(c, vid), "ANALISE.json"), (time.time() + 5,) * 2)
+analytics.an_auto_tick(); assert len(said) == n + 1 and analytics.ep_meta(ep)["auto_an"]["told"]  # told once, never asked again
+analytics.an_auto_tick(); assert len(said) == n + 1
+assert analytics.an_state(c, vid)["analysis"] == {"headline": "V"} and any(o["ch"] == c["id"] for o in analytics.overview())
+episodes.set_youtube(c, "two_beats", {"id": vid, "at": "2020-01-01 10:00"}); e2 = analytics.ep_meta(ep); e2.pop("auto_an")
+open(os.path.join(ep, "episode.json"), "w", encoding="utf-8").write(json.dumps(e2)); analytics.an_auto_tick(); assert len(said) == n + 1  # old video: left alone
+sessions.conv = _conv
 md = open(os.path.join(c["cwd"], "_analytics", "youtube.md"), encoding="utf-8").read()
 assert "| 2026-11-01 | Two Beats | two_beats | 45 | 1,200 |" in md and "SHORTS 90%" in md, md
-assert "_analytics" in app.Claude(c, "two_beats")._prompt() and "ANALISE.json" in app.Claude(c, "_analytics")._prompt()
-assert not [n for n in __import__("zipfile").ZipFile(app.export_engine(c)[0]).namelist() if "_analytics" in n]  # the numbers stay home
-app.set_youtube(c, "two_beats", None); assert "yt" not in app.status(c, "two_beats", ep) or not app.status(c, "two_beats", ep)["yt"]
+assert "_analytics" in sessions.Claude(c, "two_beats")._prompt() and "ANALISE.json" in sessions.Claude(c, "_analytics")._prompt()
+assert not [n for n in __import__("zipfile").ZipFile(channels.export_engine(c)[0]).namelist() if "_analytics" in n]  # the numbers stay home
+episodes.set_youtube(c, "two_beats", None); assert "yt" not in episodes.status(c, "two_beats", ep) or not episodes.status(c, "two_beats", ep)["yt"]
 youtube.forget("starter"); assert youtube.state() == {"client": True, "channels": {}, "money": []}
 assert [youtube.video_id(u) for u in ("https://youtube.com/shorts/abcdefghijk?si=1", "https://youtu.be/abcdefghijk", "watch?v=abcdefghijk", "abcdefghijk", "nope")] == ["abcdefghijk"] * 4 + [None]
 srv.shutdown()

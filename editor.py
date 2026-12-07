@@ -9,7 +9,7 @@ from urllib.parse import quote
 FF = threading.Lock()  # one ffmpeg job at a time: the PC runs hot
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 FPS = 30  # timeline rate of engines that keep video/shots.json + video/out/timing.json
-SFX_DIR = os.path.join(os.path.expanduser("~"), "Desktop", "SFX")  # the engine's SFX library (post/audio.py SFX_DIR); app.py sets its own
+SFX_DIR = os.path.join(os.path.expanduser("~"), "Desktop", "SFX")  # the engine's SFX library (post/audio.py SFX_DIR); config.py sets its own
 sfx_url = lambda f: "/file?p=" + quote(os.path.join(SFX_DIR, f))
 
 
@@ -180,7 +180,7 @@ def rc_stills(files, shots):
 
 def timeline(ch_id, folder, groups, video):
     """Everything the Editor tab draws for one video of one episode, or None when `video` is not one of its videos.
-    groups = app.assets() for the episode; video = a path, or None for the newest."""
+    groups = episodes.assets() for the episode; video = a path, or None for the newest."""
     vids = [v for v in groups.get("video", {}).get("tries", []) if "ptbr" not in v["name"].lower()]
     main = [v for v in vids if "sem_narracao" not in v["name"]] or vids  # the SFX-only export opens only when picked
     pick = next((v for v in vids if os.path.normcase(v["path"]) == os.path.normcase(video)), None) if video else (main[-1] if main else None)

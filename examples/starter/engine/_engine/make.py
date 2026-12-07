@@ -25,7 +25,7 @@ Better voice: `setup-piper` installs Piper and a model into _engine/voices/; it 
 SAPI, SS_TTS=piper forces Piper). With Piper, SS_VOICE may name a model file stem.
 Needs: ffmpeg, Microsoft Edge, and `pip install playwright` (it drives the Edge already on Windows; no browser download).
 """
-import functools, glob, http.server, json, os, re, shutil, subprocess, sys, threading, urllib.request, wave
+import array, functools, glob, http.server, json, os, re, shutil, subprocess, sys, threading, urllib.request, wave
 
 W, H, FPS = 1080, 1920, 30
 GAP, TAIL = 0.15, 0.6  # silence after each beat, and after the last one
@@ -109,6 +109,34 @@ def word_starts(text, ev, speech):
     return ts
 
 
+def trim(pcm, p, ev):
+    """Cut the silence the voice leaves around a beat (SAPI ends every one with about 0.7 s), so GAP is the real pause.
+    Returns the sound and its word events, moved by what was cut at the start."""
+    if p.sampwidth != 2: return pcm, ev
+    a = array.array("h", pcm); step = p.nchannels * (p.framerate // 200)  # 5 ms
+    loud = [i for i in range(0, len(a), step) if max(map(abs, a[i:i + step])) > 300]  # about -40 dB
+    if not loud: return pcm, ev
+    lo, hi = max(loud[0] - 4 * step, 0), min(loud[-1] + 12 * step, len(a))  # keep 20 ms before and 60 ms after
+    return a[lo:hi].tobytes(), [[c, max(t - lo / p.nchannels / p.framerate, 0)] for c, t in ev]
+
+
+def loud(src, dst, target=-14.0):
+    """dst = src at YouTube's loudness (-14 LUFS), peaks under -1.5 dB so the AAC encode stays under -1.
+    SAPI and Piper speak at about -20 LUFS with peaks already at 0 dB, so plain gain (or ffmpeg's loudnorm, which stopped
+    at -17.6) is not enough: a compressor evens the voice, a limiter holds the peaks, and the gain is found by measuring,
+    because the limiter takes part of it back."""
+    gain = 0.0
+    for _ in range(4):
+        chain = (f"aresample=48000,acompressor=threshold=-24dB:ratio=4:attack=2:release=60,volume={gain:.2f}dB,"
+                 "alimiter=limit=0.84:level=false:attack=2:release=40,ebur128")
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-i", src, "-af", chain, "-c:a", "pcm_s16le", dst],
+                           capture_output=True, text=True, errors="replace", creationflags=NOWIN)
+        got = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+        if r.returncode or not got: sys.exit("ffmpeg failed on the voice track: " + r.stderr[-300:])
+        if abs(target - float(got[-1])) < 0.3: break
+        gain += target - float(got[-1])
+
+
 def voice(ep):
     """out/vo.wav and out/timeline.json from the newest script."""
     _, _, beats = script(ep)
@@ -124,20 +152,23 @@ def voice(ep):
     for i, (text, j) in enumerate(zip(beats, jobs)):
         with wave.open(j["wav"]) as w:
             params = params or w.getparams()
-            pcm = w.readframes(w.getnframes())
-            speech = w.getnframes() / w.getframerate()
+            # SAPI counts its word times as if the file were 16 kHz: in a 22 kHz file they run 38% late (measured on the
+            # David and Zira voices at 16, 22 and 44 kHz), so the last captions of a beat came after their words
+            pcm, ev = trim(w.readframes(w.getnframes()), w.getparams(), [[c, s * 16000 / w.getframerate()] for c, s in j["ev"]])
+            speech = len(pcm) / (w.getsampwidth() * w.getnchannels() * w.getframerate())
         pad = GAP if i < len(beats) - 1 else TAIL
         seg = round((speech + pad) * FPS) / FPS  # whole frames, so picture and sound cut together
         frames.append(pcm + b"\0" * (round((seg - speech) * params.framerate) * params.sampwidth * params.nchannels))
         tl["beats"].append({"n": i + 1, "text": text, "t0": t, "t1": t + speech})
-        words, ts = text.split(), word_starts(text, j["ev"], speech)
+        words, ts = text.split(), word_starts(text, ev, speech)
         for w, t0, t1 in zip(words, ts, ts[1:] + [speech]):  # a word ends where the next one starts
             tl["words"].append({"w": w, "t0": round(t + t0, 3), "t1": round(t + t1, 3), "beat": i + 1})
         tl["shots"].append({"id": f"b{i + 1:02}", "set": "", "beat": i + 1, "t0": t, "t1": t + seg})
         t += seg
     tl["duration"] = t
-    with wave.open(os.path.join(out, "vo.wav"), "wb") as w:
+    with wave.open(os.path.join(tmp, "vo.wav"), "wb") as w:
         w.setparams(params); w.writeframes(b"".join(frames))
+    loud(os.path.join(tmp, "vo.wav"), os.path.join(out, "vo.wav"))
     json.dump(tl, open(os.path.join(out, "timeline.json"), "w", encoding="utf-8"), indent=1)
     shutil.rmtree(tmp)
     print(f"voice: {len(beats)} beats, {t:.1f} s -> out/vo.wav")
