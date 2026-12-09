@@ -320,6 +320,10 @@ A channel made in the app has no pack: Claude writes `engine.json` with its `com
 To share one of your channels, click **Export channel** in the **…** menu on its page. The app writes `exports/<id>_<version>.zip` with `engine.json`, the skill and the channel folder, leaving out the episodes, the reference videos in `_style/refs/`, and files that look like secrets (`.env`, `*.key`, `*.pem`, tokens). Check the zip before you send it.
 Pack only files you are allowed to share: many character, music and sound libraries forbid redistributing their raw files.
 
+## Skills
+
+[`skills/`](skills/) holds two Claude Code skills you can use without the app: `shorts-rules` (the rules for a YouTube Short: gates, pacing, safe zone, test renders, sound, QA) and `dub` (a finished video in another language without a new render). Copy a folder into `~/.claude/skills/` to use it.
+
 ## Phone access (optional)
 
 Install [Tailscale](https://tailscale.com/) on the PC and the phone, with the same account on both. Run `python app.py --remote` once: it writes `remote.json` and prints the phone link. Then restart the app.
