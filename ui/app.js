@@ -430,6 +430,7 @@ const H = {
   // the new episode's conversation made its folder: it is that episode's now (the dispatcher moved it to the new key)
   episode(st, e) {
     if (store.get('ss.ep.' + st.ch.id) === '') store.set('ss.ep.' + st.ch.id, e.slug);
+    if (store.get('ss.lastep.' + st.ch.id, '') === '') store.set('ss.lastep.' + st.ch.id, e.slug);  // the Episódios tab comes back to this chat, not to an empty new one
     if (OPEN.has(st.key)) { const a = [...OPEN].map(x => x === st.key ? e.k : x); OPEN.clear(); a.forEach(x => OPEN.add(x)); keepOpen(); }
     if (TP[st.key]) { TP[e.k] = TP[st.key]; delete TP[st.key]; store.set('ss.tabpg', TP); }
     st.ep = e.slug; st.key = e.k;
