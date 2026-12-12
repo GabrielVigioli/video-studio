@@ -1,7 +1,7 @@
 """Claude Code: one headless session per episode, its events to the UI, its transcripts on disk and the plan limits.
 """
-import config, episodes, analytics, automation
-import atexit, glob, json, os, queue, re, shutil, subprocess, tempfile, threading, time
+import config, episodes, analytics, automation, plat
+import atexit, glob, json, os, queue, re, shlex, shutil, subprocess, tempfile, threading, time
 from datetime import datetime
 
 # ---------- events to the UI ----------
@@ -50,18 +50,30 @@ def summarize(name, inp):
 # ---------- consoles for background work ----------
 
 
+def task_glob(sid, task):
+    """Claude Code writes a background task's output under the temp folder: %TEMP%\\claude\\<project>\\<session>\\tasks\\ on Windows,
+    /tmp/claude*/ (or $TMPDIR/claude*/) on macOS."""
+    bases = dict.fromkeys([tempfile.gettempdir(), "/tmp", "/private/tmp"] if not plat.IS_WIN else [tempfile.gettempdir()])
+    return [f for b in bases for f in glob.glob(os.path.join(b, "claude*", "*", sid, "tasks", task + ".output"))]
+
+
 def tail_console(sid, task, title):
-    """A console that follows a background task's output file, written by Claude Code under %TEMP%\\claude."""
+    """A console that follows a background task's output file, written by Claude Code under the temp folder."""
+    if not plat.IS_WIN:
+        q = shlex.quote
+        pat = " ".join(f"{q(b)}/claude*/*/{q(sid)}/tasks/{q(task + '.output')}" for b in dict.fromkeys([tempfile.gettempdir(), "/tmp"]))  # globs stay unquoted
+        plat.terminal(f"printf '\\033]0;%s\\007' {q(title)}; while [ -z \"$(ls {pat} 2>/dev/null | head -1)\" ]; do sleep 1; done; tail -n 80 -F \"$(ls {pat} 2>/dev/null | head -1)\"")
+        return
     q = lambda s: s.replace("'", "''")
     pat = os.path.join(tempfile.gettempdir(), "claude", "*", sid, "tasks", task + ".output")
     ps = (f"$host.UI.RawUI.WindowTitle = '{q(title)}'; "
           f"while (-not ($f = Get-ChildItem '{q(pat)}' -ErrorAction SilentlyContinue | Select-Object -First 1)) {{ Start-Sleep 1 }}; "
           f"Get-Content -LiteralPath $f.FullName -Wait -Tail 80")
-    subprocess.Popen(["powershell", "-NoProfile", "-NoExit", "-Command", ps], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+    subprocess.Popen(["powershell", "-NoProfile", "-NoExit", "-Command", ps], creationflags=plat.NEWCON)
 
 
 def task_output(sid, task, size=24000):
-    f = next(iter(glob.glob(os.path.join(tempfile.gettempdir(), "claude", "*", sid, "tasks", task + ".output"))), None)
+    f = next(iter(task_glob(sid, task)), None)
     if not f: return ""
     with open(f, "rb") as fh:
         fh.seek(max(0, os.path.getsize(f) - size))
@@ -134,7 +146,7 @@ def conversations(limit=25):
                 except ValueError: continue
                 cwd = cwd or m.get("cwd")
                 if not title and m.get("type") == "user": title = (_texts(m) or [None])[0]
-        if cwd and title and "\\AppData\\Local\\Temp\\" not in cwd:
+        if cwd and title and "\\AppData\\Local\\Temp\\" not in cwd and not cwd.startswith(("/tmp/", "/private/", "/var/folders/")):
             out.append({"id": os.path.basename(f)[:-6], "cwd": cwd, "title": title[:120],
                         "at": os.path.getmtime(f), "mb": round(os.path.getsize(f) / 1e6, 1)})
     return out
@@ -165,7 +177,7 @@ def claude_exe():
 
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+NOWIN = plat.NOWIN
 class Claude:
     """Headless Claude Code. Restarts with --resume when the process ends."""
     def __init__(self, ch, ep=None, model="opus", effort="high"):
@@ -332,7 +344,8 @@ class Claude:
         """Interactive Claude Code in its own window, on a copy of this conversation, running the command.
         A copy, so the terminal and the app never write to the same conversation at once."""
         cmd = [claude_exe()] + (["--resume", self.session_id, "--fork-session"] if self.session_id else []) + [text]
-        subprocess.Popen(cmd, cwd=self.cwd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        if plat.IS_WIN: subprocess.Popen(cmd, cwd=self.cwd, creationflags=plat.NEWCON)
+        else: plat.terminal(shlex.join(cmd), cwd=self.cwd)
 
     def _adopt(self):
         if self.ep or not self.new_at: return

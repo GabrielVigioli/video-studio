@@ -1,6 +1,6 @@
 """Self-checks of the app against temp folders, never your real channels.  Run: python check.py"""
 import os, re, tempfile
-import app, config, episodes, analytics, channels, automation, sessions, pcsetup
+import app, config, episodes, analytics, channels, automation, sessions, pcsetup, plat
 config.PREFS = os.devnull; assert config.load_prefs() == {"lang": config.OS_LANG} and config.OS_LANG in config.LANGS  # first run: the language of Windows
 config.load_prefs = dict  # no prefs.json: the messages come in the source language, whatever this PC uses
 
@@ -229,11 +229,18 @@ with tempfile.TemporaryDirectory() as root:
     assert pcsetup.engine_readme(c) == os.path.join(root, "README.md")
     assert call("/api/setup/key", {"name": "PATH", "value": "x"})[0] == 400 and call("/api/setup/fix", {"step": "python"})[0] == 400
     assert call("/api/setup/fix", {"step": "winget:Evil.Package"})[0] == 400  # only the packages of PROGRAMS install from the page
-    # a program outside PATH counts when it sits in a known install folder (Blender never goes on PATH)
-    os.makedirs(os.path.join(root, "Prog", "Tool 2")); open(os.path.join(root, "Prog", "Tool 2", "xyz_tool.exe"), "w").close()
-    channels.PROGRAMS["xyz_tool"] = {"dirs": [os.path.join(root, "Prog", "Tool*")]}
-    assert channels.find_program("xyz_tool") == os.path.join(root, "Prog", "Tool 2", "xyz_tool.exe") and channels.lacking({"programs": ["xyz_tool"], "env": []}) == []
-    del channels.PROGRAMS["xyz_tool"]
+    assert call("/api/setup/fix", {"step": "brew:evil" if not plat.IS_WIN else "winget:Evil.Package"})[0] == 400
+    if plat.IS_WIN:  # a program outside PATH counts when it sits in a known install folder (Blender never goes on PATH)
+        os.makedirs(os.path.join(root, "Prog", "Tool 2")); open(os.path.join(root, "Prog", "Tool 2", "xyz_tool.exe"), "w").close()
+        channels.PROGRAMS["xyz_tool"] = {"dirs": [os.path.join(root, "Prog", "Tool*")]}
+        assert channels.find_program("xyz_tool") == os.path.join(root, "Prog", "Tool 2", "xyz_tool.exe") and channels.lacking({"programs": ["xyz_tool"], "env": []}) == []
+        del channels.PROGRAMS["xyz_tool"]
+    # macOS: an app that is never on PATH (Blender.app) is found by its path; Homebrew installs come from PROGRAMS only
+    app = os.path.join(root, "Fake.app", "xyz_mac"); os.makedirs(os.path.dirname(app)); open(app, "w").close()
+    channels.PROGRAMS["xyz_mac"] = {"mac_apps": {"xyz_mac": app}}
+    assert channels.find_program("xyz_mac") == (app if plat.IS_MAC else ""); del channels.PROGRAMS["xyz_mac"]
+    assert pcsetup.fix_cmd("x", "ffmpeg")[:2] == (["winget", "install"] if plat.IS_WIN else ["brew", "install"])
+    assert plat.data_dir("/code") in ("/code", os.path.abspath(os.path.expanduser(os.environ.get("VS_DATA", "/code"))))
     assert call("/api/setup/key", {"name": "CHECK_DEMO_API_KEY", "value": ""})[0] == 200
     assert "CHECK_DEMO_API_KEY" not in os.environ and config.load_keys() == {}
     # the queue: add (no repeats), move up, remove; the loop pops the first

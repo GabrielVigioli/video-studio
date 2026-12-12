@@ -1,6 +1,6 @@
 """Every HTTP path the UI calls: one function per path, in the GET, POST or SESSION table.
 """
-import config, episodes, analytics, channels, automation, sessions, pcsetup
+import config, episodes, analytics, channels, automation, sessions, pcsetup, plat
 import editor, youtube
 import hashlib, json, os, queue, re, shutil, subprocess, tempfile, threading, time, webbrowser
 
@@ -244,7 +244,7 @@ def get_thumb(h, q):  # one frame at 1 s (or at "at" s), cached per file version
         os.makedirs(os.path.dirname(t), exist_ok=True)
         tmp = f"{t}.{threading.get_ident()}.jpg"
         with episodes.THUMBS: subprocess.run(["ffmpeg", "-v", "error", "-n", *(["-ss", str(at)] if p.lower().endswith(".mp4") else []), "-i", p, "-frames:v", "1", "-vf", "scale=270:-2", tmp],
-                                    capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                    capture_output=True, creationflags=plat.NOWIN)
         if not os.path.exists(tmp): return {"error": "no frame"}, 500
         os.replace(tmp, t)
     return h._file(t)
@@ -295,7 +295,7 @@ def post_setup_fix(h, body, c):  # an installer step again, from the Configuraç
 def post_setup_readme(h, body, c):  # the channel engine's README, in the PC's own viewer
     f = pcsetup.engine_readme(c) if c else ""
     if not f: return {"error": "no README"}, 404
-    os.startfile(f)
+    plat.open_path(f)
     return {"ok": True}
 
 
@@ -313,7 +313,7 @@ def post_open(h, body, c):  # only the deliveries root or a known episode/delive
         ep = next((e for e in episodes.scan(c) if e[0] == body.get("slug")), None)
         if ep: target = ep[1] if body.get("which") == "folder" else episodes.collect(c, ep[0], ep[2])  # collect: the links exist even if no delivery pass ran yet
     os.makedirs(target, exist_ok=True) if target.startswith(config.ENTREGAS) else None
-    os.startfile(target)
+    plat.open_path(target)
     return {"ok": True}
 
 
@@ -321,7 +321,7 @@ def post_open(h, body, c):  # only the deliveries root or a known episode/delive
 def post_reveal(h, body, c):  # open Explorer with the file selected
     p = str(body.get("p", ""))
     if not (episodes.readable(p) and os.path.isfile(p)): return {"error": "not found"}, 404
-    subprocess.Popen(f'explorer /select,"{os.path.normpath(p)}"')
+    plat.reveal(p)
     return {"ok": True}
 
 
@@ -557,7 +557,7 @@ def post_engine_export(h, body, c):
     if not c or c.get("layout") != "generic": return {"error": "unknown channel"}, 400
     try: out, n, size, warn = channels.export_engine(c)
     except (ValueError, OSError) as e: return {"error": str(e)}, 400
-    if body.get("reveal"): subprocess.Popen(f'explorer /select,"{os.path.normpath(out)}"')
+    if body.get("reveal"): plat.reveal(out)
     return {"path": out, "files": n, "size": size, "warnings": warn}
 
 

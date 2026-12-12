@@ -19,7 +19,7 @@ config.PREFS, config.KEYS, config.CHJSON = (os.path.join(T, n) for n in ("prefs.
 config.VIDEOS, config.SKILLS, channels.EXPORTS, config.ENTREGAS = (os.path.join(T, n) for n in ("videos", "skills", "exports", "deliveries"))
 youtube.FILE = os.path.join(T, "youtube.json")  # no YouTube login: nothing here reaches Google
 pcsetup.claude_login = lambda: (False, "")
-opened = []; os.startfile = opened.append  # /api/open would open Explorer
+import plat; opened = []; plat.open_path = opened.append; plat.reveal = lambda p: None  # /api/open would open Explorer or Finder
 
 C = {"id": "demo", "name": "Demo", "mono": "DM", "about": "", "skill": "demo-video", "cwd": os.path.join(config.VIDEOS, "demo"), "layout": "generic"}
 config.CHANNELS[:] = [C]; config.CH.clear(); config.CH["demo"] = C

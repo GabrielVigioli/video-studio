@@ -13,3 +13,10 @@ exports/
 youtube.json
 instagram.json
 keys.json
+
+build/
+dist/
+.venv/
+.venv-build/
+bin/
+*.spec

@@ -1,22 +1,13 @@
 """The Setup page: what this PC needs (programs, login, keys) and the button that installs each missing piece.
 """
-import config, channels, sessions
+import config, channels, sessions, plat
 import json, os, shutil, subprocess, threading, time
 
 
 def fresh_path():
-    """Adds the PATH saved in the registry: started by the installer, the app inherits the PATH from before the
-    installer added Claude Code and ffmpeg. Child processes (claude, ffmpeg) get it too."""
-    if os.name != "nt": return
-    import winreg
-    parts = [os.environ.get("PATH", "")]
-    for root, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
-                      (winreg.HKEY_CURRENT_USER, "Environment")):
-        try:
-            with winreg.OpenKey(root, key) as k: parts.append(os.path.expandvars(winreg.QueryValueEx(k, "Path")[0]))
-        except OSError: pass
-    parts += [os.path.expanduser(r"~\.local\bin"), os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links")]
-    os.environ["PATH"] = os.pathsep.join(dict.fromkeys(d for p in parts for d in p.split(os.pathsep) if d))  # called again after each install: no repeats
+    """Adds the PATH the installer saved (Windows registry; Homebrew and Claude Code folders on a Mac): started by the
+    installer or Finder, the app has an older PATH. Child processes (claude, ffmpeg) get it too. See plat.fresh_path."""
+    plat.fresh_path()
 
 
 # ---------- Configuração: what this PC needs, with a button for each missing piece ----------
@@ -39,17 +30,31 @@ def claude_login():
     return v
 
 
+def fix_cmd(step, pkg):
+    """The command of one setup step: winget and installer/deps.ps1 on Windows, Homebrew and Claude's own installer on a Mac."""
+    if plat.IS_WIN:
+        return (["winget", "install", "-e", "--id", pkg, "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] if pkg
+                else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(config.ROOT, "installer", "deps.ps1"), "-Step", step])
+    if pkg:  # a program of channels.PROGRAMS, by its Homebrew name
+        cask = any(h.get("brew") == pkg and h.get("cask") for h in channels.PROGRAMS.values())
+        return ["brew", "install", *(["--cask"] if cask else []), pkg]
+    return {"ffmpeg": ["brew", "install", "ffmpeg"], "ytdlp": ["brew", "install", "yt-dlp"],
+            "claude": ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"],  # the official Claude Code installer
+            "login": [sessions.claude_exe(), "auth", "login", "--claudeai"]}[step]  # opens claude.ai in the browser
+
+
 def run_fix(step):
     """One installer step in the background; the page polls FIXES. "login" only opens Claude's login window."""
-    pkg = step[7:] if step.startswith("winget:") else ""
-    if step not in FIX_STEPS and pkg not in {h["winget"] for h in channels.PROGRAMS.values() if h.get("winget")}: raise ValueError("unknown step")
+    pm = "winget:" if plat.IS_WIN else "brew:"
+    pkg = step[len(pm):] if step.startswith(pm) else ""
+    known = {h.get("winget" if plat.IS_WIN else "brew") for h in channels.PROGRAMS.values()} - {None}
+    if step not in FIX_STEPS and pkg not in known: raise ValueError("unknown step")
     if (FIXES.get(step) or {}).get("state") == "running": return
     FIXES[step] = {"state": "running", "log": ""}
-    cmd = (["winget", "install", "-e", "--id", pkg, "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] if pkg
-           else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(config.ROOT, "installer", "deps.ps1"), "-Step", step])
+    cmd = fix_cmd(step, pkg)
     def go():
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, creationflags=sessions.NOWIN)
+            p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, creationflags=sessions.NOWIN, cwd=None if plat.IS_WIN else os.path.expanduser("~"))
             ok, out = p.returncode == 0, p.stdout + p.stderr
         except Exception as e: ok, out = False, f"{type(e).__name__}: {e}"  # any error ends the step, or its button spins forever
         fresh_path(); AUTH["at"] = 0
@@ -74,10 +79,10 @@ def setup_state():
             for p in n["programs"]:
                 at, h = channels.find_program(p), channels.PROGRAMS.get(p, {})
                 progs.append({"name": p, "ok": bool(at), "at": at if at and not shutil.which(p) else "",  # found outside PATH: say where
-                              "fix": h.get("fix") or (f"winget:{h['winget']}" if h.get("winget") else ""), "url": h.get("url", "")})
+                              "fix": h.get("fix") or (f"winget:{h['winget']}" if plat.IS_WIN and h.get("winget") else f"brew:{h['brew']}" if not plat.IS_WIN and h.get("brew") else ""), "url": h.get("url", "")})
             chans.append({"id": c["id"], "name": c["name"], "programs": progs, "readme": bool(engine_readme(c)),
                           "keys": [{"name": e, "ok": bool(os.environ.get(e)), "saved": e in saved} for e in n["env"]]})
-    return {"tools": tools, "channels": chans, "fixes": FIXES, "ok": all(t["ok"] for t in tools if t["need"]), "winget": have("winget")}
+    return {"tools": tools, "channels": chans, "fixes": FIXES, "ok": all(t["ok"] for t in tools if t["need"]), "winget": have("winget" if plat.IS_WIN else "brew"), "pm": "winget" if plat.IS_WIN else "brew"}
 
 
 def engine_readme(c):

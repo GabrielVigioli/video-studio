@@ -1105,6 +1105,8 @@
 "Não salvou a chave.": "The key was not saved.",
 "Como resolver": "How to fix it",
 "Instale por aqui: o app usa o winget, o instalador do Windows.": "Install it from here: the app uses winget, the Windows installer.",
+"Instale por aqui: o app usa o Homebrew, o instalador do Mac.": "Install it from here: the app uses Homebrew, the Mac installer.",
+"Falta o Homebrew (o instalador do Mac). Instale em brew.sh e volte aqui.": "Homebrew (the Mac installer) is missing. Install it from brew.sh and come back here.",
 "Abra o login do Claude neste PC.": "Open the Claude login on this PC.",
 "Ou baixe do site oficial e instale como qualquer programa.": "Or download it from the official site and install it like any program.",
 "Baixe do site oficial e instale como qualquer programa.": "Download it from the official site and install it like any program.",

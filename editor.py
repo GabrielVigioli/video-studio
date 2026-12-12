@@ -7,7 +7,7 @@ import array, hashlib, json, math, os, re, subprocess, threading
 from urllib.parse import quote
 
 FF = threading.Lock()  # one ffmpeg job at a time: the PC runs hot
-NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # 0 off Windows
 FPS = 30  # timeline rate of engines that keep video/shots.json + video/out/timing.json
 SFX_DIR = os.path.join(os.path.expanduser("~"), "Desktop", "SFX")  # the engine's SFX library (post/audio.py SFX_DIR); config.py sets its own
 sfx_url = lambda f: "/file?p=" + quote(os.path.join(SFX_DIR, f))
@@ -387,7 +387,7 @@ def compose(notes, lanes, stills=None, L=lambda pt, en, es: pt, folder=None):
         elif imgs: line += f" {L('Imagem', 'Image', 'Imagen')}: {imgs[0]['img']}"
         lines.append(f"#{n['id']} {line}" if folder else line)
     if folder:
-        cmd = f'python "{NOTE_TOOL}" fixed "{folder}" <{L("vídeo novo", "new video", "video nuevo")}> #id #id ...'
+        cmd = f'{"python" if os.name == "nt" else "python3"} "{NOTE_TOOL}" fixed "{folder}" <{L("vídeo novo", "new video", "video nuevo")}> #id #id ...'
         lines.append(L(f"Quando um vídeo novo tiver a correção, marque as notas corrigidas: {cmd}",
                        f"When a new video has the fix, mark the fixed notes: {cmd}",
                        f"Cuando un video nuevo tenga la corrección, marca las notas corregidas: {cmd}"))

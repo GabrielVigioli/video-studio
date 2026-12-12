@@ -1,6 +1,6 @@
 """Channels as a whole: the list the UI shows, new, delete, engine packs in and out, and a channel's own commands.
 """
-import config, episodes, automation, sessions
+import config, episodes, automation, sessions, plat
 import glob, json, os, re, shutil, subprocess, sys, threading, time, unicodedata
 from urllib.parse import quote
 
@@ -77,17 +77,9 @@ def new_channel(name, refs, prompt):
 
 
 def recycle(p):
-    """Send a folder to the Windows Recycle Bin (the user can restore it), never a plain delete. A folder too big for the
-    Bin is not destroyed silently: Windows asks first (FOF_WANTNUKEWARNING), and a no raises OSError."""
-    import ctypes
-    from ctypes import wintypes
-    class Op(ctypes.Structure):  # SHFILEOPSTRUCTW
-        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR), ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_uint16),
-                    ("fAnyOperationsAborted", wintypes.BOOL), ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
-    # FO_DELETE with ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI | WANTNUKEWARNING; pFrom ends with a double NUL
-    op = Op(None, 3, os.path.abspath(p) + "\0", None, 0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
-    r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    if r or op.fAnyOperationsAborted or os.path.exists(p): raise OSError(r or 1, "not sent to the Recycle Bin", p)
+    """Send a folder to the Recycle Bin / Trash (the user can restore it), never a plain delete. Windows asks first for a folder
+    too big for the Bin (FOF_WANTNUKEWARNING) and a no raises OSError. See plat.recycle."""
+    plat.recycle(p)
 
 
 def delete_episode(cid, slug):
@@ -203,7 +195,7 @@ def import_engine(path, overwrite=False):
     return {"id": cid, "name": name, "files": len(files), "missing": lacking(needs_of(c))}, None
 
 
-EXPORTS = os.path.join(config.ROOT, "exports")  # engine packs made by "Export engine"; kept out of git
+EXPORTS = os.path.join(config.DATA, "exports")  # engine packs made by "Export engine"; kept out of git
 NOT_ENGINE = {"refs", "__pycache__", ".git", "_analytics"}  # reference videos (other people's work), caches and the channel's numbers stay home
 
 
@@ -238,7 +230,8 @@ TEXT_EXT = (".md", ".py", ".json", ".ps1", ".txt", ".cmd", ".bat", ".js", ".yml"
 def portability(c, files):
     """What would tie a pack to this PC: this user's home or a network share written in a file, or another skill of this
     PC that does not go in the pack. Also the *_API_KEY names its files read. Returns ([warning, ...], {key, ...})."""
-    home = os.path.expanduser("~").lower()
+    norm = lambda x: x.lower().replace("\\\\", "\\").replace("/", "\\")  # one slash style, so a Mac home path matches too
+    home = norm(os.path.expanduser("~"))
     others = [n for n in (os.listdir(config.SKILLS) if os.path.isdir(config.SKILLS) else []) if "-" in n and n != c["skill"]]  # one-word names hit plain words
     warn, keys = [], set()
     for src, arc in files:
@@ -246,7 +239,7 @@ def portability(c, files):
         try:
             with open(src, encoding="utf-8", errors="replace") as f: t = f.read()
         except OSError: continue
-        flat = t.lower().replace("\\\\", "\\").replace("/", "\\")
+        flat = norm(t)
         if home in flat or re.search(r"\\\\\d{1,3}(?:\.\d{1,3}){3}\\", flat):
             warn.append(f"{arc}: " + config.L("caminho deste PC", "a path of this PC", "una ruta de este PC"))
         used = [s for s in others if re.search(rf"(?<![\w-]){re.escape(s)}(?![\w-])", t)]
@@ -288,22 +281,27 @@ def needs_of(c):
 # How Configuração helps with a program a channel needs: the winget package that installs it, the official download page,
 # and the folders a normal install puts it in when it does not go on PATH (Blender, for one, never does).
 PROGRAMS = {
-    "blender": {"winget": "BlenderFoundation.Blender", "url": "https://www.blender.org/download/",
-                "dirs": [r"%ProgramFiles%\Blender Foundation\Blender*", r"%LOCALAPPDATA%\Programs\Blender Foundation\Blender*"]},
+    "blender": {"winget": "BlenderFoundation.Blender", "brew": "blender", "cask": True, "url": "https://www.blender.org/download/",
+                "dirs": [r"%ProgramFiles%\Blender Foundation\Blender*", r"%LOCALAPPDATA%\Programs\Blender Foundation\Blender*"],
+                "mac_apps": {"blender": "/Applications/Blender.app/Contents/MacOS/Blender"}},
     "ffmpeg": {"fix": "ffmpeg", "url": "https://www.gyan.dev/ffmpeg/builds/"},
     "ffprobe": {"fix": "ffmpeg", "url": "https://www.gyan.dev/ffmpeg/builds/"},
     "yt-dlp": {"fix": "ytdlp", "url": "https://github.com/yt-dlp/yt-dlp#installation"},
-    "node": {"winget": "OpenJS.NodeJS.LTS", "url": "https://nodejs.org/en/download"},
-    "npx": {"winget": "OpenJS.NodeJS.LTS", "url": "https://nodejs.org/en/download"},
-    "python": {"winget": "Python.Python.3.13", "url": "https://www.python.org/downloads/"},
-    "git": {"winget": "Git.Git", "url": "https://git-scm.com/download/win"},
+    "node": {"winget": "OpenJS.NodeJS.LTS", "brew": "node", "url": "https://nodejs.org/en/download"},
+    "npx": {"winget": "OpenJS.NodeJS.LTS", "brew": "node", "url": "https://nodejs.org/en/download"},
+    "python": {"winget": "Python.Python.3.13", "brew": "python@3.13", "url": "https://www.python.org/downloads/"},
+    "git": {"winget": "Git.Git", "brew": "git", "url": "https://git-scm.com/download/win"},
 }
 
 
 def find_program(name):
     """Where a program is: on PATH, or in a known install folder of PROGRAMS (newest version first). "" if nowhere."""
     hit = shutil.which(name)
-    if hit or os.name != "nt": return hit or ""
+    if hit: return hit
+    if plat.IS_MAC:  # an app that is never on PATH: Blender.app
+        f = PROGRAMS.get(name, {}).get("mac_apps", {}).get(name)
+        return f if f and os.path.isfile(f) else ""
+    if not plat.IS_WIN: return ""
     for d in PROGRAMS.get(name, {}).get("dirs", []):
         for f in sorted(glob.glob(os.path.join(os.path.expandvars(d), name + ".exe")), reverse=True):
             return f
@@ -326,12 +324,13 @@ def engine_args(c, tpl, ep, t):
     Only python (run with the app's own Python, so the Store's python alias or an old PATH cannot get in the way) or a
     program inside the channel folder: an imported pack cannot start any other program from a Review button."""
     import shlex
-    args = [a[1:-1] if len(a) > 1 and a[0] == a[-1] == '"' else a for a in shlex.split(tpl, posix=False)]  # keeps C:\ paths
+    args = [a[1:-1] if len(a) > 1 and a[0] == a[-1] == '"' else a for a in shlex.split(tpl, posix=not plat.IS_WIN)]  # Windows: posix=False keeps C:\ paths
     args = [a.replace("{ep}", ep).replace("{t}", f"{t:.2f}") for a in args]
     if not args: raise ValueError("empty command")
     if args[0].lower() in ("python", "python3", "py", "python.exe"):
-        exe = os.path.join(os.path.dirname(sys.executable), "python.exe" if os.name == "nt" else os.path.basename(sys.executable))
-        args[0] = exe if os.path.isfile(exe) else sys.executable  # pythonw under the shortcut: its python.exe sits next to it
+        me = plat.real_python()  # inside the macOS .app sys.executable is the app, not a python
+        exe = os.path.join(os.path.dirname(me), "python.exe" if plat.IS_WIN else os.path.basename(me))
+        args[0] = exe if os.path.isfile(exe) else me  # pythonw under the shortcut: its python.exe sits next to it
     elif not ((p := os.path.realpath(os.path.join(c["cwd"], args[0]))).startswith(os.path.realpath(c["cwd"]) + os.sep) and os.path.isfile(p)):
         raise ValueError("the command must start with python or a program in the channel folder")
     return args
@@ -353,7 +352,7 @@ def engine_cmd(c, slug, cmd, t=0.0, folder=None):
         try:
             with open(log, "w", encoding="utf-8", errors="replace") as f:
                 p = subprocess.run(args, cwd=c["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, errors="replace", timeout=ENGINE_TIMEOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                   text=True, errors="replace", timeout=ENGINE_TIMEOUT, creationflags=plat.NOWIN)
                 f.write(p.stdout)
             code, out = p.returncode, p.stdout
             if cmd == "frame" and code == 0:

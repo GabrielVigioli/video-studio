@@ -1,4 +1,4 @@
-"""Draws the Video Studio icon (ui/icon.png + ui/icon.ico): an orange tile with a play mark (the same at every size, as the taskbar shows it)."""
+"""Draws the Video Studio icon (ui/icon.png + ui/icon.ico + ui/icon.icns for the Mac app): an orange tile with a play mark (the same at every size, as the taskbar shows it)."""
 from PIL import Image, ImageDraw
 
 def tile(n):
@@ -24,4 +24,5 @@ if __name__ == "__main__":
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     imgs = [tile(n) for n in sizes]
     imgs[-1].save("ui/icon.ico", sizes=[(n, n) for n in sizes], append_images=imgs[:-1])
+    tile(1024).save("ui/icon.icns")  # Pillow writes the sizes macOS wants (16 to 1024)
     print("ICON_OK")
