@@ -483,6 +483,7 @@ const TOOL_L = {  // name, what it does, button, official page
   claude: ['Claude Code', 'O app conversa com o Claude por ele: roteiro, voz, render, tudo.', 'Instalar', 'https://docs.anthropic.com/en/docs/claude-code/setup'],
   login: ['Login no Claude', 'Sua conta do Claude (assinatura Pro ou Max) neste PC.', 'Entrar', ''],
   ffmpeg: ['FFmpeg', 'Corta, junta e mostra os vídeos e as miniaturas.', 'Instalar', 'https://www.gyan.dev/ffmpeg/builds/'],
+  pyenv: ['Python dos motores', 'O Python em que os motores dos canais rodam, com o playwright que desenha as cenas.', 'Instalar', 'https://www.python.org/downloads/macos/'],
   ytdlp: ['yt-dlp (opcional)', 'Baixa vídeos de referência quando você cola um link no chat.', 'Instalar', 'https://github.com/yt-dlp/yt-dlp#installation'],
 };
 let SETUP = null, setupPoll = 0;
@@ -506,7 +507,7 @@ const setupLine = (ok, name, desc, act = '', help = '') => `<li class="${ok ? 'd
 function howTo(s, { fix = '', url = '', readme = '', label = 'Instalar' }) {
   const f = s.fixes[fix] || {}, run = f.state === 'running';
   const steps = [
-    fix && `<li><span>${I18N.t(fix === 'login' ? 'Abra o login do Claude neste PC.' : 'Instale por aqui: o app usa o winget, o instalador do Windows.')}</span>
+    fix && `<li><span>${I18N.t(fix === 'login' ? 'Abra o login do Claude neste PC.' : s.pm === 'brew' ? 'Instale por aqui: o app usa o Homebrew, o instalador do Mac.' : 'Instale por aqui: o app usa o winget, o instalador do Windows.')}</span>
       ${run ? `<span class="setup-run">${I18N.t(fix === 'login' ? 'Abrindo o login…' : 'Instalando… pode levar alguns minutos')}</span>`
         : `<button class="primary small" data-fix="${esc(fix)}">${I18N.t(f.state === 'fail' ? 'Tentar de novo' : label)}</button>`}
       ${f.state === 'fail' ? `<small class="nf-err">${esc(f.log || I18N.t('Não deu certo.'))}</small>` : ''}</li>`,
@@ -539,7 +540,7 @@ function setupDraw() {
       <span class="setup-txt"><strong>${I18N.t(miss ? `${miss} coisa${miss > 1 ? 's' : ''} faltando neste PC` : 'Este PC está pronto para fazer vídeos')}</strong>
       <small>${I18N.t(miss ? 'Cada item em vermelho mostra como resolver, passo a passo.' : 'Programas, login e chaves de todos os canais estão no lugar.')}</small></span>
       <button class="small" data-go="recheck">${I18N.t('Verificar de novo')}</button></div>
-    ${s.winget ? '' : `<p class="nf-err">${I18N.t('Falta o winget (o instalador do Windows). Instale "App Installer" pela Microsoft Store e volte aqui.')}</p>`}
+    ${s.winget ? '' : `<p class="nf-err">${I18N.t(s.pm === 'brew' ? 'Falta o Homebrew (o instalador do Mac). Instale em brew.sh e volte aqui.' : 'Falta o winget (o instalador do Windows). Instale "App Installer" pela Microsoft Store e volte aqui.')}</p>`}
     <details class="panel"${nFirst < first.length ? ' open' : ''}><summary><h3>${I18N.t(nFirst < first.length ? 'Primeiros passos' : 'Primeiros passos concluídos')}<span class="count${nFirst < first.length ? '' : ' done'}">${I18N.t(`${nFirst} de ${first.length}`)}</span></h3></summary>
       <ol class="setup-list">${first.map(([ok, n, d, a]) => setupLine(ok, I18N.t(n), I18N.t(d), a)).join('')}</ol></details>
     <section class="panel"><h3>${I18N.t('Programas deste PC')}</h3>

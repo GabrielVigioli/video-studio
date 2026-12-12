@@ -1,7 +1,7 @@
 """Engine pack import (channels.import_engine) against temp dirs, never the real videos/, skills or channels.json. python test_engine.py"""
 import os, sys, json, tempfile, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import app, config, episodes, analytics, channels, automation, sessions
-t = tempfile.mkdtemp(); config.VIDEOS, config.SKILLS, config.CHJSON = t + r"\videos", t + r"\skills", t + r"\channels.json"
+t = tempfile.mkdtemp(); config.VIDEOS, config.SKILLS, config.CHJSON = os.path.join(t, "videos"), os.path.join(t, "skills"), os.path.join(t, "channels.json")
 os.makedirs(config.VIDEOS)
 def pack(name, files):
     p = os.path.join(t, name)
@@ -13,12 +13,12 @@ man = {"id": "quick_tales", "name": "Quick Tales", "about": "Fast stories", "ski
 good = pack("g.zip", {"qt/engine.json": json.dumps(man), "qt/skill/SKILL.md": "# s", "qt/engine/_engine/make.py": "print(1)", "qt/README.md": "x"})
 r, e = channels.import_engine(good); print("1", r, e)
 assert r["files"] == 2 and r["missing"] == ["blender_xyz", "NOPE_KEY"]
-assert os.path.isfile(config.SKILLS + r"\quicktales-video\SKILL.md") and os.path.isfile(config.VIDEOS + r"\quick_tales\_engine\make.py")
+assert os.path.isfile(os.path.join(config.SKILLS, "quicktales-video", "SKILL.md")) and os.path.isfile(os.path.join(config.VIDEOS, "quick_tales", "_engine", "make.py"))
 assert config.CH["quick_tales"]["layout"] == "generic" and json.load(open(config.CHJSON))[0]["engine"] == "1.0"
 r, e = channels.import_engine(good); print("2", r, e); assert e[1] == 409 and e[0]["exists"] == "Quick Tales"
 man["version"] = "1.1"; good2 = pack("g2.zip", {"engine.json": json.dumps(man), "skill/SKILL.md": "# s2", "engine/_engine/make.py": "print(2)"})
 r, e = channels.import_engine(good2, True); print("3", r, e)
-assert open(config.SKILLS + r"\quicktales-video\SKILL.md").read() == "# s2" and len(json.load(open(config.CHJSON))) == 1 and config.CH["quick_tales"]["engine"] == "1.1"
+assert open(os.path.join(config.SKILLS, "quicktales-video", "SKILL.md")).read() == "# s2" and len(json.load(open(config.CHJSON))) == 1 and config.CH["quick_tales"]["engine"] == "1.1"
 bad = pack("b.zip", {"engine.json": json.dumps({**man, "id": "evil"}), "skill/SKILL.md": "x", "engine/../../../escape.txt": "x"})
 r, e = channels.import_engine(bad); print("4", e); assert e[1] == 400 and not os.path.exists(os.path.join(t, "escape.txt"))
 config.CH["older"] = {"id": "older", "name": "Older", "cwd": t, "layout": "generic"}  # a channel that does not come from channels.json keeps its id
@@ -243,7 +243,7 @@ analytics.REPORTS[c["id"]] = {"running": True}; analytics.yt_report_job(c, True)
 assert "Hook in 1 s" in said[-1] and "followup" in said[-1]
 vid = rep["videos"][0]["id"]
 assert analytics.an_video_job(c, vid) and resets[-1] == (c["id"], "_an_" + vid)  # one video: its own chat, its own folder
-assert "videos\\" + vid + "\\ANALISE.json" in said[-1] and os.path.isfile(os.path.join(analytics.an_dir(c, vid), "video.json"))
+assert f"videos/{vid}/ANALISE.json" in said[-1] and os.path.isfile(os.path.join(analytics.an_dir(c, vid), "video.json"))
 assert analytics.AN_EP.fullmatch("_an_" + vid) and "videos" in sessions.Claude(c, "_an_" + vid)._prompt()
 # posting freezes the checklist; 48 h later the first analysis runs by itself, only once
 open(os.path.join(c["cwd"], "_analytics", "ANALISE.json"), "w", encoding="utf-8").write('{"headline": "H", "next": [{"do": "Hook in 1 s"}]}')

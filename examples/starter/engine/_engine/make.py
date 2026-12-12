@@ -23,7 +23,8 @@ Every test/final video also gets a sidecar out/<same name>.json: that render's t
 The voice is Windows' own speech (SAPI): free, offline, exact word times. Set SS_VOICE to a name from `voices` and SS_RATE (-10..10).
 Better voice: `setup-piper` installs Piper and a model into _engine/voices/; it is then used automatically (SS_TTS=sapi forces
 SAPI, SS_TTS=piper forces Piper). With Piper, SS_VOICE may name a model file stem.
-Needs: ffmpeg, Microsoft Edge, and `pip install playwright` (it drives the Edge already on Windows; no browser download).
+Needs: ffmpeg, Microsoft Edge (Windows) or Google Chrome (macOS), and `pip install playwright` (it drives the browser already installed; no download).
+On a Mac the voice is the built-in `say` (SS_VOICE: a name from `voices`; SS_RATE moves it faster or slower).
 """
 import array, functools, glob, http.server, json, os, re, shutil, subprocess, sys, threading, urllib.request, wave
 
@@ -76,6 +77,14 @@ def sapi(jobs):
         try: ev = json.load(open(j["wav"] + ".json", encoding="utf-8-sig"))
         except (OSError, ValueError): ev = []
         j["ev"] = [ev] if ev and not isinstance(ev[0], list) else ev  # a single event comes back unwrapped
+
+
+def say(jobs):
+    """macOS: speak each job with the built-in `say` (free, offline). It has no word events, so word times fall back to letter weights."""
+    cmd = ["say", "-r", str(int(os.environ.get("SS_WPM", 175 + 12 * int(os.environ.get("SS_RATE", "1")))))] + (["-v", os.environ["SS_VOICE"]] if os.environ.get("SS_VOICE") else [])
+    for j in jobs:
+        subprocess.run([*cmd, "-o", j["wav"], "--data-format=LEI16@22050", j["text"]], check=True)  # a WAV file straight from say
+        j["ev"] = []
 
 
 def piper_model():
@@ -147,6 +156,7 @@ def voice(ep):
     model = None if want == "sapi" else piper_model()
     if want == "piper" and not model: sys.exit("no Piper model in _engine/voices: run  python _engine/make.py setup-piper")
     if model: piper(jobs, model)
+    elif sys.platform == "darwin": say(jobs)
     else: sapi(jobs)
     tl, t, frames, params = {"beats": [], "words": [], "shots": [], "sfx": [], "beds": []}, 0.0, [], None
     for i, (text, j) in enumerate(zip(beats, jobs)):
@@ -222,6 +232,17 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
+def launch(p):
+    """Windows: the Edge that is already installed. macOS: the installed Google Chrome, else Playwright's own Chromium
+    (python -m playwright install chromium)."""
+    if sys.platform == "darwin":
+        for ch in ("chrome", "msedge", None):
+            try: return p.chromium.launch(channel=ch, args=["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=metal"])
+            except Exception as e:
+                if ch is None: sys.exit("No browser to draw the scenes: install Google Chrome, or run  python -m playwright install chromium\n" + str(e)[:300])
+    return p.chromium.launch(channel="msedge", args=["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=d3d11"])
+
+
 def frames(data, times, scale, kind="jpeg"):
     """Yield one encoded frame per time: scene.html in a windowless Edge, served from _engine over localhost."""
     try: from playwright.sync_api import sync_playwright
@@ -230,7 +251,7 @@ def frames(data, times, scale, kind="jpeg"):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch(channel="msedge", args=["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=d3d11"])
+            b = launch(p)
             pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=scale)
             errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.goto(f"http://127.0.0.1:{srv.server_port}/scene.html")
@@ -339,6 +360,9 @@ def clean(ep):
 
 def main():
     stage, ep = (sys.argv[1:] + [None, None])[:2]
+    if stage == "voices" and sys.platform == "darwin":
+        subprocess.run(["say", "-v", "?"])
+        return print("Piper models:", ", ".join(os.path.basename(m)[:-5] for m in glob.glob(os.path.join(VOICES, "*.onnx"))) or "none (run setup-piper)")
     if stage == "voices":
         ps = ("Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | "
               "ForEach-Object { $_.VoiceInfo.Name + ' (' + $_.VoiceInfo.Culture + ')' }")

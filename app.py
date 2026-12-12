@@ -1,6 +1,6 @@
 """Video Studio: desktop shell over the video pipelines.
 
-Run:  python app.py            (desktop window; or double-click start.cmd)
+Run:  python app.py            (desktop window; Windows: double-click start.cmd, Mac: ./start.command or the .app)
       python app.py --browser  (open in the default browser instead)
 
 Each channel gets its own headless Claude Code session (`claude -p`, stream-json in and out)
@@ -20,7 +20,7 @@ module imports it (run as a script it is "__main__": an `import app` elsewhere w
   editor.py      the Editor tab: timeline lanes, waveforms, notes on frames
   youtube.py     YouTube login, upload and numbers
 """
-import config, analytics, automation, sessions, routes, pcsetup
+import config, analytics, automation, sessions, routes, pcsetup, plat
 import urllib.request
 import hmac, ipaddress, json, mimetypes, os, re, shutil, socket, subprocess, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -125,7 +125,7 @@ def remote_setup():
         with open(config.REMOTE_FILE, "w", encoding="utf-8") as f:
             json.dump({"token": secrets.token_urlsafe(24), "ntfy": "ss-" + secrets.token_hex(8)}, f)
     with open(config.REMOTE_FILE, encoding="utf-8") as f: r = json.load(f)
-    ts = shutil.which("tailscale") or r"C:\Program Files\Tailscale\tailscale.exe"
+    ts = shutil.which("tailscale") or ("/Applications/Tailscale.app/Contents/MacOS/Tailscale" if plat.IS_MAC else r"C:\Program Files\Tailscale\tailscale.exe")
     try: ip = subprocess.run([ts, "ip", "-4"], capture_output=True, text=True, timeout=10).stdout.split()[0]
     except (OSError, IndexError, subprocess.SubprocessError): ip = "<IP do Tailscale>"
     print(f"Link do celular: http://{ip}:{config.PORT}/?t={r['token']}")
@@ -144,11 +144,11 @@ def temp_alarm(topic):
             if m := re.search(r'"Text":"CPU Package","Min":"[^"]*","Value":"([\d.,]+)[^"]*","Max"[^}]*?"Type":"Temperature"', j): cpu = float(m[1].replace(",", "."))
         except (OSError, ValueError): pass
         try: gpu = float(subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10,
-                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.split()[0])
+                                        creationflags=plat.NOWIN).stdout.split()[0])
         except (OSError, IndexError, ValueError, subprocess.SubprocessError): pass
         hot = hot + 1 if cpu >= 97 or gpu >= 90 else 0
         if hot >= 4:
-            subprocess.run(["taskkill", "/IM", "blender.exe", "/F"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            plat.kill_program("blender")
             config.ntfy(topic, f"CRITICO: CPU {cpu:.0f} °C, GPU {gpu:.0f} °C. Parei o Blender deste PC."); hot = 0
         elif (cpu >= 88 or gpu >= 83) and time.time() - last >= 600:
             config.ntfy(topic, f"PC quente: CPU {cpu:.0f} °C, GPU {gpu:.0f} °C."); last = time.time()
@@ -157,7 +157,7 @@ def temp_alarm(topic):
 def main():
     threading.Thread(target=automation.queue_loop, daemon=True).start()
     os.makedirs(config.ENTREGAS, exist_ok=True)
-    pcsetup.fresh_path()
+    pcsetup.fresh_path()  # before anything starts a child process
     if "--remote" in sys.argv: return remote_setup()
     class Srv(ThreadingHTTPServer):
         allow_reuse_address = False  # on Windows SO_REUSEADDR let a second server share the port and the window showed it
@@ -167,10 +167,9 @@ def main():
         except (ConnectionError, TimeoutError): pass
         srv = Srv(("0.0.0.0" if config.REMOTE else "127.0.0.1", config.PORT), Handler)
     except OSError:
-        import ctypes
-        ctypes.windll.user32.MessageBoxW(0, config.L(f"O Video Studio já está aberto, ou outro programa usa a porta {config.PORT}. Feche-o e abra o Video Studio de novo.",
-                                              f"Video Studio is already open, or another program uses port {config.PORT}. Close it and open Video Studio again.",
-                                              f"Video Studio ya está abierto, o otro programa usa el puerto {config.PORT}. Ciérralo y abre Video Studio de nuevo."), "Video Studio", 0x10)
+        plat.alert(config.L(f"O Video Studio já está aberto, ou outro programa usa a porta {config.PORT}. Feche-o e abra o Video Studio de novo.",
+                            f"Video Studio is already open, or another program uses port {config.PORT}. Close it and open Video Studio again.",
+                            f"Video Studio ya está abierto, o otro programa usa el puerto {config.PORT}. Ciérralo y abre Video Studio de nuevo."), "Video Studio")
         sys.exit(1)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=analytics.an_auto_loop, daemon=True).start()
@@ -182,13 +181,14 @@ def main():
         webbrowser.open(url); print("Video Studio:", url, "(Ctrl+C)")
         threading.Event().wait()
     else:
-        import ctypes
-        # own taskbar group, so Windows shows the app icon instead of Python's
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GabrielVigioli.ShortsStudio")
+        if plat.IS_WIN:
+            import ctypes
+            # own taskbar group, so Windows shows the app icon instead of Python's
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GabrielVigioli.ShortsStudio")
         webview.create_window("Video Studio", url, width=1560, height=940, min_size=(1100, 680),
                               background_color="#181b22", text_select=True)
         # not private: localStorage (open tabs, last channel and page) survives closing the app
-        webview.start(icon=os.path.join(config.UI, "icon.ico"), private_mode=False, storage_path=os.path.join(config.LOGS, "webview"))
+        webview.start(icon=os.path.join(config.UI, "icon.ico" if plat.IS_WIN else "icon.png"), private_mode=False, storage_path=os.path.join(config.LOGS, "webview"))
 
 
 if __name__ == "__main__":

@@ -15,14 +15,14 @@ One channel per series, one conversation per episode, and you approve every step
 
 ---
 
-Video Studio is a small Windows app that sits on top of [Claude Code](https://claude.com/claude-code).
+Video Studio is a small app for **Windows and macOS** that sits on top of [Claude Code](https://claude.com/claude-code).
 You talk to Claude in a chat panel. Claude writes the script, makes the voice, and renders the test and the final video with your own pipeline.
 The app shows where each episode is, puts every file on screen, and stops at the points where your OK is needed.
 
 It is the **skeleton**: the app, its UI and the flow that turns references into a new channel.
 It ships with **one small example engine** and no others. Your channels bring their own (Blender, Remotion, ffmpeg, anything Claude Code can run), described in a Claude Code skill.
 
-> The interface speaks **English, Português and Español**. It starts in the language of your Windows; change it at the bottom of the sidebar, and Claude answers in it too.
+> The interface speaks **English, Português and Español**. It starts in the language of your Windows or Mac; change it at the bottom of the sidebar, and Claude answers in it too.
 
 ## What it makes
 
@@ -33,7 +33,7 @@ The screenshots show **How It's Built**, a channel of 3D cutaway Shorts ("How a 
 To be clear about what you get:
 
 - **How It's Built runs on the author's own Blender engine, which is not in this repo.** Video Studio drove it: chat, approvals, review notes, delivery. The 3D comes from the engine.
-- **The example channel (*Starter*) is what works out of the box.** It makes narrated explainer Shorts with real-time 3D scenes ([three.js](https://threejs.org), drawn in Microsoft Edge), big captions, the free Windows voice and ffmpeg. It needs no API key, no Blender and no strong GPU: a 10 s video renders in about half a minute. Its files are in [`examples/starter/`](examples/starter/), a model for your own engines.
+- **The example channel (*Starter*) is what works out of the box.** It makes narrated explainer Shorts with real-time 3D scenes ([three.js](https://threejs.org), drawn in Microsoft Edge, or Google Chrome on a Mac), big captions, the free system voice (Windows speech, or `say` on a Mac) and ffmpeg. It needs no API key, no Blender and no strong GPU: a 10 s video renders in about half a minute. Its files are in [`examples/starter/`](examples/starter/), a model for your own engines.
 - **A new channel gets a new engine written by Claude** from your references. How good it is depends on the style, the tools on your PC, and the rounds of notes you give it.
 
 ## Highlights
@@ -131,6 +131,8 @@ After that it writes the channel's skill in `~/.claude/skills/<channel>-video/`,
 
 ## Install
 
+### Windows
+
 Windows 10 or 11, 64-bit, with [winget](https://learn.microsoft.com/windows/package-manager/winget/) (it comes with Windows 11 and recent Windows 10).
 You need a Claude **Pro or Max** plan. Engines may need more: the example needs nothing else; a 3D channel needs Blender; a channel with a cloned voice needs an ElevenLabs key.
 
@@ -154,7 +156,7 @@ If a part fails to install, the setup says which one; run it again, or read `log
 To remove the app, use **Settings > Apps**; your channels and videos stay in the folder.
 
 <details>
-<summary>Install by hand instead</summary>
+<summary>Install by hand instead (Windows)</summary>
 
 Install Python 3.12+ ([python.org](https://www.python.org/downloads/), tick **Add python.exe to PATH**), [Claude Code](https://claude.com/claude-code) (run `claude` once and log in), `winget install Gyan.FFmpeg` and `winget install yt-dlp.yt-dlp`. Then:
 
@@ -168,6 +170,40 @@ start.cmd
 To use your browser instead: `python app.py --browser`. The server listens on `127.0.0.1:8765`; set `SS_PORT` to change it.
 
 </details>
+
+### macOS
+
+A recent macOS, Apple silicon or Intel, with [Homebrew](https://brew.sh). You need a Claude **Pro or Max** plan, as on Windows.
+
+**As an app.** Build `Video Studio.app` on your Mac (PyInstaller cannot build a Mac app from Windows or Linux):
+
+```bash
+brew install python@3.13
+git clone https://github.com/GabrielVigioli/video-studio.git
+cd video-studio
+./build_mac.sh          # Video Studio.app and VideoStudio.dmg in dist/
+```
+
+Drag `Video Studio.app` to Applications. An app you built yourself is unsigned, so the first time **right-click it, choose Open, then Open** once. To sign and notarize it so it opens with a double-click, run the script with `CODESIGN_ID="Developer ID Application: Your Name (TEAMID)"` and `NOTARY_PROFILE=<keychain profile>` (needs an Apple Developer account); the top of `build_mac.sh` explains both.
+
+**From source.** No build needed: `./start.command` (or double-click it in Finder) makes a private Python environment in `.venv`, installs `pywebview` and `playwright`, and opens the app window. `python3 app.py --browser` uses your browser instead.
+
+The first time, the **Setup** page shows what is missing (Claude Code, the Claude login, ffmpeg, yt-dlp) and installs each piece with Homebrew or Claude's own installer, the way it uses winget on Windows. Connect your Claude plan there, then open the example channel.
+
+The `.app` carries a Python of its own that engines cannot use, so its Setup page also has an **Engine Python** step: a private environment in `~/Library/Application Support/Video Studio/engine-python` with `playwright`, made from Homebrew's `python3`. Engine commands and Claude's `python` run in it.
+
+What differs from Windows:
+
+| | Windows | macOS |
+|---|---|---|
+| Your data (channels, videos, keys, logs) | the app folder (`%USERPROFILE%\ShortsStudio`) | `~/Library/Application Support/Video Studio` for the `.app`; the repo folder when run from source. Set `VS_DATA` to choose another |
+| Installer | `VideoStudioSetup.exe` (Inno Setup) | `build_mac.sh` (PyInstaller, optional signing) |
+| Dependencies | winget | Homebrew |
+| Deleting an episode | Recycle Bin | Trash |
+| Example engine voice and browser | Windows speech, Microsoft Edge | `say`, Google Chrome (or `python -m playwright install chromium`) |
+| Uninstall | Settings > Apps | drag the app to the Trash; your data stays in the folder above |
+
+macOS has no `python`, only `python3`, but engines and skills tell Claude to run `python`. The app puts a `python` link on the PATH it hands to Claude, so those commands work unchanged. If you start Claude Code yourself in a terminal, `python3` is what you have.
 
 ## How to use it
 
@@ -207,7 +243,7 @@ video-studio/
   youtube.py          posting and numbers (YouTube Data and Analytics APIs, standard library only)
   editor.py           the review editor's backend: timeline lanes, waveforms, notes
   ui/                 the interface (plain HTML, CSS and JavaScript, no build step)
-  examples/starter/   the example channel as an engine pack folder (three.js + ffmpeg + the Windows voice)
+  examples/starter/   the example channel as an engine pack folder (three.js + ffmpeg + the system voice)
   channels.json       your channels (created on first use, not in git)
   prefs.json          the UI language and the channel order (not in git)
   keys.json           API keys you enter on the Setup page (not in git)
@@ -215,9 +251,14 @@ video-studio/
   deliveries/         links to delivered videos (not in git)
   exports/            engine packs made by Export channel (not in git)
   youtube.json        your Google OAuth client and tokens (not in git)
+  plat.py             the few Windows / macOS differences: open, trash, terminal, PATH, language
+  start.command       run from source on a Mac
+  build_mac.sh        builds Video Studio.app and the dmg on a Mac
   logs/               app, install and editor logs, and which conversation belongs to which episode (not in git)
 ~/.claude/skills/<channel>-video/SKILL.md   how Claude makes that channel's videos
 ```
+
+On a Mac the `.app` keeps everything from `channels.json` down in `~/Library/Application Support/Video Studio/` instead of next to the code.
 
 An episode is a folder in `videos/<channel>/<episode>/`. The app reads it; it never needs a database.
 
@@ -326,7 +367,7 @@ Pack only files you are allowed to share: many character, music and sound librar
 
 ## Phone access (optional)
 
-Install [Tailscale](https://tailscale.com/) on the PC and the phone, with the same account on both. Run `python app.py --remote` once: it writes `remote.json` and prints the phone link. Then restart the app.
+Install [Tailscale](https://tailscale.com/) on the PC (or Mac) and the phone, with the same account on both. Run `python app.py --remote` once: it writes `remote.json` and prints the phone link. Then restart the app.
 The app then listens on the network, but it answers only Tailscale addresses (100.64.0.0/10) that bring the token. Delete `remote.json` to turn phone access off.
 If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert to the ntfy app on the phone when the CPU or GPU runs hot, and when a scheduled post goes up or fails.
 
@@ -334,7 +375,8 @@ If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert t
 
 - `python check.py`, `python test_engine.py`, `python test_editor.py` and `python test_routes.py` run the tests. They work on temp folders, never on your channels. `python installer/smoke.py` runs all of them on a clean copy and starts the app once; the installer build runs it first and stops if it fails.
 - The code is one topic per file, listed at the top of `app.py`. The comment above `CHANNELS` in `config.py` describes a channel and the episode folder layout. A new HTTP route is one function in `routes.py` plus one `expect(...)` line in `test_routes.py`.
-- `python make_icon.py` rebuilds `ui/icon.ico` and `ui/icon.png`.
+- `python make_icon.py` rebuilds `ui/icon.ico`, `ui/icon.png` and `ui/icon.icns`.
+- Anything that differs between Windows and macOS goes through `plat.py` (open a file, reveal it, Trash, a terminal window, PATH, the OS language), so the rest of the code stays the same on both. `check.py`, `test_routes.py`, `test_editor.py` and `test_engine.py` also run on macOS. Paths in the prompts the app writes for Claude use `/`, which both systems read.
 - The setup is `installer/ShortsStudio.iss` ([Inno Setup 6](https://jrsoftware.org/isinfo.php)) plus `installer/deps.ps1`, one step per dependency. Build it with `ISCC installer\ShortsStudio.iss`; the exe lands in `installer/Output/`.
 - Translations live in `ui/lang/en.js` and `ui/lang/es.js`: Portuguese source text on the left, translation on the right; `{}` stands for a value. `ui/i18n.js` applies them as the UI renders.
 - The UI is static files in `ui/`. Reload the window to see a change; restart `app.py` only for backend changes.
@@ -342,7 +384,7 @@ If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert t
 ## Privacy
 
 Everything runs on your PC. The app talks to the local Claude Code CLI, which uses your own Claude account.
-It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget and GitHub, while the setup installs programs. The example engine draws everything on your PC; its optional Piper voice is downloaded from Hugging Face when you ask for it.
+It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget (Windows) or Homebrew (Mac) and GitHub, while the setup installs programs. The example engine draws everything on your PC; its optional Piper voice is downloaded from Hugging Face when you ask for it.
 Your channels, episodes, keys and deliveries stay in folders that are kept out of git.
 
 ## License

@@ -12,7 +12,8 @@ Only the standard library: OAuth loopback flow, resumable upload, Data and Analy
 import json, os, re, secrets, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "youtube.json")
+import plat
+FILE = os.path.join(plat.data_dir(os.path.dirname(os.path.abspath(__file__))), "youtube.json")
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"

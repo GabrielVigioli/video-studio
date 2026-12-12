@@ -2,23 +2,24 @@
 
 It imports no module that reads it (episodes, sessions, routes...), so every one of them can.
 """
-import editor
+import editor, plat
 import urllib.request
 import ipaddress, json, os, re
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.abspath(__file__))  # the code: ui/, examples/
+DATA = plat.data_dir(ROOT)  # the user's data: same folder, except inside the macOS .app (see plat.data_dir)
 UI = os.path.join(ROOT, "ui")
-LOGS = os.path.join(ROOT, "logs")
+LOGS = os.path.join(DATA, "logs")
 # deliveries/<channel>/<slug>/; an install that already has entregas/ (the old name) keeps using it
-ENTREGAS = next((p for p in (os.path.join(ROOT, n) for n in ("deliveries", "entregas")) if os.path.isdir(p)), os.path.join(ROOT, "deliveries"))
+ENTREGAS = next((p for p in (os.path.join(DATA, n) for n in ("deliveries", "entregas")) if os.path.isdir(p)), os.path.join(DATA, "deliveries"))
 DESK = os.path.join(os.path.expanduser("~"), "Desktop")
-VIDEOS = os.path.join(ROOT, "videos")  # one folder per channel, its episodes inside
+VIDEOS = os.path.join(DATA, "videos")  # one folder per channel, its episodes inside
 SFX = next((d for d in (os.path.join(VIDEOS, "SFX"), os.path.join(DESK, "SFX")) if os.path.isdir(d)), os.path.join(VIDEOS, "SFX"))  # sound effects library
 editor.SFX_DIR = SFX  # cue urls in the Editor timeline point into the same library /file serves
 PORT = int(os.environ.get("SS_PORT", 8765))
 # phone access: remote.json ({"token", "ntfy"}, made by `python app.py --remote`) turns it on; user data, kept out of git.
 # Only Tailscale addresses get in (WireGuard-encrypted, no open router port), and only with the token; this PC needs neither.
-REMOTE_FILE = os.path.join(ROOT, "remote.json")
+REMOTE_FILE = os.path.join(DATA, "remote.json")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 try:
     with open(REMOTE_FILE, encoding="utf-8") as f: REMOTE = json.load(f)
@@ -38,17 +39,14 @@ try: import my_channels  # the author's own series with their older layouts; not
 except ImportError: my_channels = None
 CHANNELS = list(my_channels.CHANNELS) if my_channels else []
 CH = {c["id"]: c for c in CHANNELS}
-CHJSON = os.path.join(ROOT, "channels.json")  # the channels made in the app; user data, kept out of git like videos/
+CHJSON = os.path.join(DATA, "channels.json")  # the channels made in the app; user data, kept out of git like videos/
 SKILLS = os.path.join(os.path.expanduser("~"), ".claude", "skills")
-PREFS = os.path.join(ROOT, "prefs.json")  # UI language and channel order; user data, kept out of git
+PREFS = os.path.join(DATA, "prefs.json")  # UI language and channel order; user data, kept out of git
 EXAMPLE = os.path.join(ROOT, "examples", "starter")  # an engine pack as a folder: "Example channel" in the + dialog installs it
 LANGS = {"pt": "pt-BR", "en": "English", "es": "español"}  # UI language -> the language Claude speaks
 
 
-try:
-    import ctypes
-    OS_LANG = {0x16: "pt", 0x0A: "es"}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, "en")
-except (AttributeError, OSError): OS_LANG = "en"  # not Windows
+OS_LANG = plat.os_lang()
 
 
 def load_prefs():
@@ -74,7 +72,7 @@ def save_prefs(body):
     return p
 
 
-KEYS = os.path.join(ROOT, "keys.json")  # API keys typed on the Configuração page, {NAME: value}; user data, kept out of git, packs and the installer
+KEYS = os.path.join(DATA, "keys.json")  # API keys typed on the Configuração page, {NAME: value}; user data, kept out of git, packs and the installer
 KEY_NAME = re.compile(r"[A-Z][A-Z0-9_]{1,63}")
 NOT_KEY = re.compile(r"PATH\w*|COMSPEC|SYSTEMROOT|WINDIR|PYTHON\w*|USERPROFILE|HOME\w*|APPDATA|LOCALAPPDATA|TEMP|TMP|PROGRAM\w*|SS_\w+")  # never set from the UI
 
