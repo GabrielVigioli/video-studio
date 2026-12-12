@@ -281,7 +281,13 @@ def post_engine_import(h):  # the one POST without a JSON body: it is the pack f
 
 
 @route(POST, "/api/prefs")
-def post_prefs(h, body, c): return config.save_prefs(body)
+def post_prefs(h, body, c): return config.save_prefs({k: v for k, v in body.items() if k != "perm"})  # perm goes through /api/perm_mode
+
+
+@route(POST, "/api/perm_mode")
+def post_perm_mode(h, body, c):  # how every chat answers Claude's permission requests (config.PERMS)
+    try: return sessions.set_perm_mode(body.get("perm"))
+    except ValueError as e: return {"error": str(e)}, 400
 
 
 @route(POST, "/api/setup/fix")

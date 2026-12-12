@@ -172,6 +172,7 @@ class Claude:
         self.ch, self.cwd, self.model, self.effort = ch, ch["cwd"], model, effort
         self.proc, self.session_id, self.wlock, self.n = None, None, threading.Lock(), 0
         self.pending = {}  # permission request id -> tool input, needed for the allow reply
+        self.ptools = {}   # permission request id -> tool name, for requests still waiting when the permission mode changes
         self.tasks = {}    # subagent task_id -> its Agent tool_use id (the node id in the UI)
         self.agents = set()
         self.fork = False  # resume an outside conversation as a copy, so its own window keeps working
@@ -242,6 +243,7 @@ class Claude:
                "--input-format", "stream-json", "--output-format", "stream-json",
                "--permission-prompt-tool", "stdio", "--forward-subagent-text",
                "--model", self.model, "--effort", self.effort, "--append-system-prompt", self._prompt()]
+        if perm_mode() == "auto": cmd += ["--permission-mode", "auto"]
         if self.session_id: cmd += ["--resume", self.session_id]
         self.base = None if self.session_id else (0, 0, 0)  # a resumed process reports the old conversation's totals too
         if self.fork: cmd += ["--fork-session"]; self.fork = False
@@ -277,7 +279,7 @@ class Claude:
         self._send({"type": "user", "message": {"role": "user", "content": text}})
 
     def answer(self, rid, allow, answers=None):
-        inp = self.pending.pop(rid, None)
+        inp = self.pending.pop(rid, None); self.ptools.pop(rid, None)
         if inp is None: return
         if answers: inp = inp | {"answers": answers}  # AskUserQuestion: {question text: chosen label(s)}
         r = {"behavior": "allow", "updatedInput": inp} if allow else \
@@ -290,6 +292,10 @@ class Claude:
     def _auto_perm(self, rid, tool, inp):
         """Mixed and auto channels answer Claude's permission asks themselves, except deletes, pushes and shutdowns: those
         still wait for the user, and the phone is told. Auto also sends questions back to Claude. True = answered."""
+        if perm_mode() == "all" and tool != "AskUserQuestion":  # "allow everything": every chat, every tool; questions still reach the user
+            self.answer(rid, True)
+            self.emit(ev="text", agent=None, text=config.L("Permitido (permitir tudo): ", "Allowed (allow everything): ", "Permitido (permitir todo): ") + summarize(tool, inp))
+            return True
         mode = automation.mode_get(self.ch["id"])["mode"]
         if mode == "review" or (self.ep or "").startswith("_"): return False
         if tool == "AskUserQuestion":
@@ -307,6 +313,13 @@ class Claude:
         if config.REMOTE and config.REMOTE.get("ntfy"):
             config.ntfy(config.REMOTE["ntfy"], config.L(f"{self.ch['name']} espera você: ", f"{self.ch['name']} waits for you: ", f"{self.ch['name']} te espera: ") + summarize(tool, inp)[:200], "default")
         return False
+
+    def apply_perm(self, perm):
+        """A new permission mode on a running chat: Claude Code's own mode changes at once (auto <-> default), and with
+        "allow everything" the requests already waiting are approved."""
+        self._control({"subtype": "set_permission_mode", "mode": "auto" if perm == "auto" else "default"})
+        for rid, tool in list(self.ptools.items()):
+            if perm == "all" and tool != "AskUserQuestion" and rid in self.pending: self._auto_perm(rid, tool, self.pending[rid])
 
     def interrupt(self): self._control({"subtype": "interrupt"})
 
@@ -457,7 +470,7 @@ class Claude:
             elif t == "control_request":
                 r = m["request"]
                 if r.get("subtype") == "can_use_tool":
-                    self.pending[m["request_id"]] = r.get("input", {})
+                    self.pending[m["request_id"]] = r.get("input", {}); self.ptools[m["request_id"]] = r.get("tool_name")
                     if self._auto_perm(m["request_id"], r.get("tool_name"), r.get("input", {})): continue
                     self.emit(ev="perm", rid=m["request_id"], tool=r.get("tool_name"),
                               summary=summarize(r.get("tool_name"), r.get("input", {})),
@@ -480,6 +493,21 @@ class Claude:
                 self.emit(ev="status", state="idle")
                 self._adopt()
         if proc is self.proc: self.emit(ev="status", state="stopped")
+
+
+def perm_mode():
+    """The app's permission mode (config.PERMS); "ask" until the user picks another in the chat menu."""
+    p = config.load_prefs().get("perm")
+    return p if p in config.PERMS else "ask"
+
+
+def set_perm_mode(perm):
+    """Saves it and applies it to every open chat."""
+    if perm not in config.PERMS: raise ValueError("bad permission mode")
+    p = config.save_prefs({"perm": perm})
+    with CONVS:
+        for s in list(convs.values()): s.apply_perm(perm)
+    return p
 
 
 convs = {}                  # "channel:slug" or "channel:new" -> Claude, made on first use

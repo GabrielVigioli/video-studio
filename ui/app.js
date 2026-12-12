@@ -241,6 +241,13 @@ input.addEventListener('input', () => { const st = cs(); if (st) { st.draft = in
 $('#stop').onclick = () => { cs().stopped = true; api('/api/interrupt', { }); };
 $('#model').onchange = e => api('/api/model', { model: e.target.value });
 $('#effort').onchange = e => api('/api/effort', { effort: e.target.value });
+// how every chat answers Claude's permission requests; app-wide, saved in prefs.json (set on boot from DATA.prefs.perm)
+$('#perm-mode').onchange = async e => {
+  const sel = e.target, was = DATA.prefs?.perm || 'ask';
+  if (sel.value === 'all' && !confirm(I18N.t('Permitir tudo: o Claude roda qualquer comando sem perguntar, inclusive apagar arquivos e enviar código. Vale para todas as conversas. Continuar?'))) { sel.value = was; return; }
+  const r = await post('/api/perm_mode', { perm: sel.value }).catch(() => null);
+  if (r?.ok) DATA.prefs = await r.json(); else sel.value = was;
+};
 $('#open-conv').onclick = async () => {
   $('#work-pop').hidePopover();
   $('#convs-list').innerHTML = '<li class="none loading">Carregando conversas…</li>'; $('#convs').showModal();
@@ -1789,6 +1796,7 @@ function railItem(ch) {
 (async () => {
   DATA = await (await fetch('/api/state')).json();
   stepStrip();
+  $('#perm-mode').value = DATA.prefs?.perm || 'ask';
   const ord = DATA.prefs?.order || [], rank = id => (ord.indexOf(id) + 1) || 1e9;
   DATA.channels.sort((a, b) => rank(a.id) - rank(b.id));
   DATA.channels.forEach(railItem);

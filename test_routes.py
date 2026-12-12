@@ -187,6 +187,14 @@ expect(200, "/api/approve", {**E, "slug": "fox", "stage": "script"}); assert sai
 assert episodes.status(C, "fox", EP)["next"] != "script"
 expect(400, "/api/say", {"ch": "nope", "text": "hi"}); expect(404, "/api/nope", E)
 
+# ---------- the permission mode: app-wide, saved in prefs.json, applied to every open chat
+sessions.convs["demo:fox"] = fake
+expect(400, "/api/perm_mode", {"perm": "everything"}); expect(400, "/api/perm_mode", {})
+assert expect(200, "/api/perm_mode", {"perm": "auto"})["perm"] == "auto" and said() == ("apply_perm", "auto") and sessions.perm_mode() == "auto"
+assert expect(200, "/api/prefs", {"perm": "all"})["perm"] == "auto"  # only /api/perm_mode changes it, so open chats always hear of it
+assert expect(200, "/api/perm_mode", {"perm": "ask"})["perm"] == "ask" and sessions.perm_mode() == "ask"
+del sessions.convs["demo:fox"]
+
 # ---------- the route tables
 want = {("GET", p) for p in routes.GET} | {("POST", p) for p in (*routes.POST, *routes.SESSION, "/api/engine_import")}
 assert not want - hit, f"routes without a request in test_routes.py: {sorted(want - hit)}"
