@@ -224,11 +224,19 @@
   <div id="c-grip" title="Arraste para mudar a largura. Duplo clique volta ao padrão."></div>
   <div class="chat-head">
     <strong>Claude</strong>
+    <button id="model-chip" class="model-chip" popovertarget="model-pop" title="Modelo desta conversa. Clique para trocar.">Opus</button>
     <span id="state" class="tally">pronto</span>
     <span id="chat-who" class="chat-who"></span>
     <span class="spacer"></span>
     <button id="chat-convs" class="ghost icon" popovertarget="work-pop" title="Conversas deste canal" aria-label="Conversas deste canal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/></svg></button>
     <button id="chat-more" class="ghost icon" popovertarget="chat-menu" title="Modelo, esforço, som de aviso e custo" aria-label="Opções do Claude"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg></button>
+  </div>
+  <div id="model-pop" class="pop menu" popover aria-label="Modelo">
+    <p class="pop-title">Modelo desta conversa</p>
+    <button class="menu-item" data-model="opus">Opus<small>o mais capaz</small></button>
+    <button class="menu-item" data-model="sonnet">Sonnet<small>rápido e capaz</small></button>
+    <button class="menu-item" data-model="haiku">Haiku<small>o mais rápido</small></button>
+    <button class="menu-item" data-model="fable">Fable<small>o novo modelo</small></button>
   </div>
   <div id="chat-menu" class="pop" popover aria-label="Opções do Claude">
     <label class="field"><span>Modelo</span>
@@ -236,6 +244,7 @@
         <option value="opus">Opus</option>
         <option value="sonnet">Sonnet</option>
         <option value="haiku">Haiku</option>
+        <option value="fable">Fable</option>
       </select>
     </label>
     <label class="field"><span>Esforço</span>
