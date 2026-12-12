@@ -1336,7 +1336,7 @@ function stepHtml(st, es, F, SS, info) {
     if (!f) return `<div class="pg">${head()}${empty('Ainda sem roteiro. O Claude escreve depois que você escolhe a ideia.', btn('', 'data-ask="script"', 'Pedir o roteiro ao Claude'))}</div>`;
     scr.file = f.name;
     const can = editable(st, f), nx = nextName(f, F.script);
-    const later = [['Voz', F.step.voice], ['Teste', F.step.test], ['Final', F.finals]].filter(([, x]) => x.length).map(([n]) => n);
+    const later = [['Voz', F.step.voice], ['Teste', F.step.test], ['Final', F.finals]].filter(([, x]) => x.length).map(([n]) => I18N.t(n));
     const pick = `<label class="field-inline"><span class="sr">Versão</span><select id="scr-ver"${scr.editing ? ' disabled' : ''}>${F.script.map(x => `<option value="${esc(x.name)}" title="${esc(x.name)}"${x === f ? ' selected' : ''}>${I18N.t('Versão')} ${x.name.match(/_v(\d+)\.\w+$/)?.[1] || 1} · ${hm(x.at)}</option>`).join('')}</select></label>`;
     const acts = scr.editing ? '' : (can ? btn('', 'id="scr-edit"', 'Editar') : '') + btn('', 'data-ask="change"', 'Pedir mudança');
     const body = scr.editing

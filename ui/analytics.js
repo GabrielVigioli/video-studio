@@ -498,7 +498,7 @@ function anCompare(st, d, ids, job) {
     ${job}${cjob}
     <ol class="an-cmp-vids">${vs.map(s => `<li style="--c:${s.col}">${sw(s)}${anVidRow(s.v)}</li>`).join('')}</ol>
     ${wait ? '<p class="none loading">Buscando os números dos vídeos…</p>' : ''}${errs.length ? `<p class="an-err" role="alert">Não buscou os números de: <span class="no-i18n">${errs.map(s => s.n).join(', ')}</span></p>` : ''}
-    <section class="an-card"><h3>Números <span class="an-note">▲ = melhor entre os ${vs.length}; "por 1.000 views" tira a vantagem de quem teve mais views (– abaixo de ${AN_CMP_MINV} views)${ageOk ? '' : ' · sem ▲ nos totais: os vídeos têm idades diferentes (compare Views nos 7 primeiros dias)'}${lenOk ? '' : ' · sem ▲ em % e duração assistida: as durações diferem (compare Retenção vs. vídeos do mesmo tamanho)'}</span></h3>
+    <section class="an-card"><h3>Números <span class="an-note"><span>▲ = melhor entre os ${vs.length}; "por 1.000 views" tira a vantagem de quem teve mais views (– abaixo de ${AN_CMP_MINV} views)</span>${ageOk ? '' : ' · <span>sem ▲ nos totais: os vídeos têm idades diferentes (compare Views nos 7 primeiros dias)</span>'}${lenOk ? '' : ' · <span>sem ▲ em % e duração assistida: as durações diferem (compare Retenção vs. vídeos do mesmo tamanho)</span>'}</span></h3>
       <div class="an-scroll"><table class="an-tbl an-ctbl"><thead>${head.replace(/<\/tr>$/, avgTh + '</tr>')}</thead><tbody>${body}</tbody></table></div></section>
     <section class="an-card"><h3>Gancho: os 5 primeiros segundos <span class="an-note">um quadro por segundo · Ficaram para ver = quem não passou para o próximo Short · ▲ = melhor entre os ${vs.length}</span></h3>
       <ol class="an-hook">${hook}</ol></section>

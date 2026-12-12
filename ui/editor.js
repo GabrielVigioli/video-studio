@@ -893,7 +893,7 @@ window.Editor = (() => {
   });
   function tip(x, y) {
     const s = sfxAt(x, y), row = rowAt(y)?.id;
-    if (s) { const n = E.nudges[s.i] || {}; return `${s.file} · ${fmt(s.t + (n.dt || 0))} · ${db(s.gain_db + (n.dg || 0))} dB${n.dt || n.dg ? ' (ajustado)' : ''}\nArraste: muda a hora · Alt+roda: volume · duplo clique: desfaz`; }
+    if (s) { const n = E.nudges[s.i] || {}; return `${s.file} · ${fmt(s.t + (n.dt || 0))} · ${db(s.gain_db + (n.dg || 0))} dB${n.dt || n.dg ? ' ' + I18N.t('(ajustado)') : ''}\n${I18N.t('Arraste: muda a hora · Alt+roda: volume · duplo clique: desfaz')}`; }
     const st = stillAt(x, y); if (st) return `${st.name} · ${fmt(st.t)}\n${I18N.t('Clique para abrir o quadro solto')}`;
     const k = checkAt(x, y); if (k) return `${k.text}\n${I18N.t('Clique para virar nota')}`;
     if (row === 'pace') { const b = pace().find(b => T(x) >= b.t0 && T(x) <= b.t1); return b ? tf('Beat {}: {} palavras por segundo', b.n, b.wps.toFixed(1)) : ''; }
@@ -1067,7 +1067,9 @@ window.Editor = (() => {
   async function musicNote() {  // one open note follows the music volume; back to 0 dB removes it
     const v = mix.db.music || 0, rg = range(), id = E.notes.find(n => n.id === E.musicNote && n.status === 'aberta')?.id;
     if (!v) { if (id) { await post('/api/note_delete', { ch: E.ch, slug: E.slug, id }); E.musicNote = null; loadNotes(); msg('Música de volta ao volume original. A nota dela saiu.'); } return; }
-    const text = `Música ${db(v)} dB ${rg ? `de ${fmt(rg[0])} a ${fmt(rg[1])}` : 'no vídeo todo'}`;
+    const at = rg ? { pt: `de ${fmt(rg[0])} a ${fmt(rg[1])}`, en: `from ${fmt(rg[0])} to ${fmt(rg[1])}`, es: `de ${fmt(rg[0])} a ${fmt(rg[1])}` }
+      : { pt: 'no vídeo todo', en: 'in the whole video', es: 'en todo el video' };
+    const text = `${{ en: 'Music', es: 'Música' }[I18N.lang] || 'Música'} ${db(v)} dB ${at[I18N.lang] || at.pt}`;  // a note is data (never re-translated): in the UI language
     const r = await post('/api/note', { ch: E.ch, slug: E.slug, note: id ? { id, text } : { video: E.tl.video.name, t0: rg?.[0] ?? 0, t1: rg?.[1] ?? 0, frame: frameAt(rg?.[0] ?? 0), text } });
     if (r.ok) { E.musicNote = (await r.json()).id; loadNotes(); msg(ready() ? 'Você ouve a música nesse volume agora. Virou uma nota para o Claude.' : 'Volume da música virou uma nota para o Claude.'); }
   }
