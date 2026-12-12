@@ -699,6 +699,14 @@ pre.credit { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.55 var(--mono)
 .tally.wait::before { background: var(--warn); }
 .tally.wait { color: var(--warn); }
 #chat-menu { width: 260px; }
+/* the chat's model, beside "Claude": a quiet pill that opens the model menu */
+.model-chip { height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); box-shadow: none;
+  color: var(--text-dim); font-size: 12px; font-weight: 500; white-space: nowrap; flex: none; }
+.model-chip:hover { color: var(--text); border-color: var(--border-strong); }
+#model-pop { width: 220px; }
+#model-pop .menu-item small { margin-left: auto; padding-left: 12px; color: var(--text-faint); font-size: 12px; }
+#model-pop .menu-item.on { color: var(--accent); }
+#model-pop .menu-item.on::after { content: "✓"; margin-left: 8px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 13px; }
 .field > span:first-child { color: var(--text-dim); }
 .field select { min-width: 130px; }

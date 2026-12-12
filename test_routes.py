@@ -176,6 +176,8 @@ expect(200, "/api/perm", {**E, "rid": "r1", "allow": True}); assert said() == ("
 expect(200, "/api/interrupt", E); assert said() == ("interrupt",)
 expect(200, "/api/stop_agent", {**E, "id": "a1"}); assert said() == ("stop_agent", "a1")
 expect(200, "/api/model", {**E, "model": "opus"}); assert said() == ("set_model", "opus")
+expect(200, "/api/model", {**E, "model": "fable"}); assert said() == ("set_model", "fable")
+expect(200, "/api/model", E); assert said() == ("set_model", None)  # no model: Claude.set_model ignores it
 expect(200, "/api/effort", {**E, "effort": "high"}); assert said() == ("set_effort", "high")
 n = len(fake.calls); expect(200, "/api/episode", E); assert len(fake.calls) == n
 assert expect(200, "/api/new_episode", E) == {"kept": False}

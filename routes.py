@@ -599,7 +599,7 @@ def s_stop_agent(body, s): s.stop_agent(body["id"])
 
 
 @route(SESSION, "/api/model")
-def s_model(body, s): s.set_model(body["model"])
+def s_model(body, s): s.set_model(body.get("model"))  # one of sessions.MODELS; any other is ignored
 
 
 @route(SESSION, "/api/effort")

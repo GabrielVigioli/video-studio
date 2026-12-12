@@ -165,6 +165,7 @@ def claude_exe():
 
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+MODELS = ("opus", "sonnet", "haiku", "fable")  # Claude Code's aliases: each is the newest model of its family
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 class Claude:
     """Headless Claude Code. Restarts with --resume when the process ends."""
@@ -314,7 +315,15 @@ class Claude:
         task = next((k for k, v in self.tasks.items() if v == node_id), None)
         if task: self._control({"subtype": "stop_task", "task_id": task})
 
+    def _saw_model(self, model):
+        """The full name of the model the chat really answered with (claude-opus-5-5), told to the UI when it changes:
+        after a switch the app only knows the alias it asked for."""
+        if model and model != getattr(self, "real_model", None) and model.startswith("claude-"):
+            self.real_model = model
+            self.emit(ev="model_used", model=model)
+
     def set_model(self, model):
+        if model not in MODELS: return
         self.model = model
         self._control({"subtype": "set_model", "model": model})
         self.emit(ev="model", model=model)
@@ -424,6 +433,7 @@ class Claude:
             elif t == "assistant":
                 if parent in self.agents and m["message"].get("model"):  # the model the subagent really runs on
                     self.emit(False, ev="agent_model", id=parent, model=m["message"]["model"])
+                elif parent is None: self._saw_model(m["message"].get("model"))
                 for c in m["message"]["content"]:
                     if c["type"] == "text" and c["text"].strip():
                         self.emit(ev="text", agent=parent, text=c["text"])

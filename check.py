@@ -193,6 +193,13 @@ with tempfile.TemporaryDirectory() as root:
     assert automation.mode_get("nobody")["mode"] == "review"
     risky = lambda cmd: bool(sessions.Claude.RISKY.search(cmd))
     assert risky("Remove-Item -Recurse out") and risky("git push origin main") and not risky("ffmpeg -pix_fmt yuv420p -f mp4 out.mp4")
+    # the chat's model: only the aliases the app offers; the real model is told to the UI once per change
+    s = sessions.Claude(demo(root, "model_demo", "ModelDemo")); sent, evs = [], []
+    s._send = sent.append; s.alive = lambda: True; s.emit = lambda keep=True, **ev: evs.append(ev)
+    s.set_model("gpt-9"); assert s.model == "opus" and not sent and not evs
+    s.set_model("fable"); assert s.model == "fable" and sent[-1]["request"] == {"subtype": "set_model", "model": "fable"} and evs[-1] == {"ev": "model", "model": "fable"}
+    evs.clear(); s._saw_model("claude-fable-5-2"); s._saw_model("claude-fable-5-2"); s._saw_model(None); s._saw_model("<synthetic>")
+    assert evs == [{"ev": "model_used", "model": "claude-fable-5-2"}]
 print("AUTO_OK")
 
 # Configuração: API keys a channel declares, the queue list, what an export would tie to this PC, GET /api/setup

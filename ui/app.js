@@ -11,6 +11,11 @@ const mdDoc = s => String(s).split(/\n{2,}/).map(b => b.split('\n').map(l => {
 }).join('').replace(/(?:<li>.*?<\/li>)+/g, m => `<ul>${m}</ul>`)).join('');
 const money = v => I18N.lang === 'en' ? '$' + Math.max(0, v).toFixed(2) : 'US$ ' + Math.max(0, v).toLocaleString(I18N.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortModel = m => (m || '').replace(/^claude-/, '').replace(/-\d.*$/, '');
+// "claude-opus-5-5" -> "Opus 5.5", "sonnet" -> "Sonnet": what the header label shows
+const modelName = m => {
+  const [fam, ...v] = (m || 'opus').replace(/^claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '').split('-');
+  return fam.charAt(0).toUpperCase() + fam.slice(1) + (v.length ? ' ' + v.join('.') : '');
+};
 const post = (url, body = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -240,6 +245,18 @@ input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey &&
 input.addEventListener('input', () => { const st = cs(); if (st) { st.draft = input.value; store.set('ss.draft.' + st.key, input.value); } });
 $('#stop').onclick = () => { cs().stopped = true; api('/api/interrupt', { }); };
 $('#model').onchange = e => api('/api/model', { model: e.target.value });
+// the header label: the model this chat runs on (its full name once Claude Code reports it); a click opens #model-pop
+function paintModel(st) {
+  const m = st?.nodes.get('claude')?.model, chip = $('#model-chip');
+  chip.textContent = modelName(m);
+  chip.title = I18N.t('Modelo desta conversa. Clique para trocar.') + (m?.startsWith('claude-') ? ` (${m})` : '');
+  $('#model-pop').querySelectorAll('[data-model]').forEach(b => b.classList.toggle('on', b.dataset.model === (shortModel(m) || 'opus')));
+}
+$('#model-pop').onclick = e => {
+  const b = e.target.closest('[data-model]'); if (!b) return;
+  $('#model-pop').hidePopover();
+  if (b.dataset.model !== $('#model').value) api('/api/model', { model: b.dataset.model });
+};
 $('#effort').onchange = e => api('/api/effort', { effort: e.target.value });
 $('#open-conv').onclick = async () => {
   $('#work-pop').hidePopover();
@@ -337,6 +354,7 @@ const H = {
     $('#auth').textContent = e.auth === 'none' ? 'Claude conectado pelo seu plano' : 'Claude conectado (' + e.auth + ')';
     $('#auth').classList.add('ok');
     st.nodes.get('claude').model = e.model;
+    if (isCur(st)) paintModel(st);
   },
   status(st, e) {
     st.status = e.state;
@@ -349,7 +367,8 @@ const H = {
     addNode(st, e.id, { kind: 'shell', title: e.desc || 'Processo', sub: e.cmd || 'em segundo plano', state: 'running' });
     sideAgents(st);
   },
-  model(st, e) { st.nodes.get('claude').model = e.model; if (isCur(st)) $('#model').value = e.model; },
+  model(st, e) { st.nodes.get('claude').model = e.model; if (isCur(st)) { $('#model').value = e.model; paintModel(st); } },
+  model_used(st, e) { st.nodes.get('claude').model = e.model; if (isCur(st)) paintModel(st); },
   user(st, e) { addMsg(st, md(e.text), 'msg user' + (e.hist ? ' hist' : '')); },
   attached(st, e) { addMsg(st, esc(I18N.t(`Conversa aberta de ${e.cwd.split(/[\\/]/).filter(Boolean).pop()}. As mensagens mais claras abaixo são o fim dela.`)), 'sep'); },
   text(st, e) {
@@ -748,6 +767,7 @@ function showConv() {
   for (const s of Object.values(S)) s.msgs.hidden = s !== st;
   openEp(st); loadAssets(st);
   $('#model').value = shortModel(st.nodes.get('claude').model) || 'opus';
+  paintModel(st);
   $('#effort').value = st.effort || DATA.efforts?.[st.key] || 'high';
   $('#cost').textContent = spentText(st);
   input.value = st.draft;
