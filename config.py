@@ -43,6 +43,9 @@ SKILLS = os.path.join(os.path.expanduser("~"), ".claude", "skills")
 PREFS = os.path.join(ROOT, "prefs.json")  # UI language and channel order; user data, kept out of git
 EXAMPLE = os.path.join(ROOT, "examples", "starter")  # an engine pack as a folder: "Example channel" in the + dialog installs it
 LANGS = {"pt": "pt-BR", "en": "English", "es": "español"}  # UI language -> the language Claude speaks
+# how the chats answer Claude's permission requests, for every chat of the app: ask the user (the channel's Automação mode
+# still applies), Claude Code's auto mode (its own check approves the safe actions), or the app approves every one
+PERMS = ("ask", "auto", "all")
 
 
 try:
@@ -66,9 +69,10 @@ def L(pt, en, es):
 
 
 def save_prefs(body):
-    """Merge the known keys only: lang (one of LANGS) and order (channel ids)."""
+    """Merge the known keys only: lang (one of LANGS), order (channel ids) and perm (one of PERMS)."""
     p = load_prefs()
     if body.get("lang") in LANGS: p["lang"] = body["lang"]
+    if body.get("perm") in PERMS: p["perm"] = body["perm"]
     if isinstance(body.get("order"), list): p["order"] = [str(x) for x in body["order"]][:200]
     with open(PREFS, "w", encoding="utf-8") as f: json.dump(p, f, ensure_ascii=False)
     return p

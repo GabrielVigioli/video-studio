@@ -193,6 +193,29 @@ with tempfile.TemporaryDirectory() as root:
     assert automation.mode_get("nobody")["mode"] == "review"
     risky = lambda cmd: bool(sessions.Claude.RISKY.search(cmd))
     assert risky("Remove-Item -Recurse out") and risky("git push origin main") and not risky("ffmpeg -pix_fmt yuv420p -f mp4 out.mp4")
+    # the app's permission mode (chat menu > Permissões): ask, Claude Code's auto mode, or the app approves everything
+    keep_prefs, keep_popen = config.load_prefs, sessions.subprocess.Popen
+    s = sessions.Claude(demo(root, "perm_demo", "PermDemo"), "_analytics")  # an analysis chat: the channel's Automação never answers there
+    sent = []; s._send = sent.append; s.alive = lambda: True; s.emit = lambda keep=True, **ev: None
+    ask = lambda rid, tool, inp: (s.pending.__setitem__(rid, inp), s.ptools.__setitem__(rid, tool), s._auto_perm(rid, tool, inp))[2]
+    config.load_prefs = lambda: {"perm": "ask"}
+    assert sessions.perm_mode() == "ask" and not ask("r1", "Bash", {"command": "ls"}) and not sent
+    config.load_prefs = lambda: {"perm": "bogus"}; assert sessions.perm_mode() == "ask"
+    config.load_prefs = lambda: {"perm": "all"}
+    assert ask("r2", "Bash", {"command": "git push origin main"}) and sent[-1]["response"]["response"]["behavior"] == "allow"  # everything, risky too
+    assert not ask("r3", "AskUserQuestion", {"questions": []}) and "r3" in s.pending  # a question still waits for the user
+    s.apply_perm("all"); assert "r3" in s.pending  # switching does not answer questions...
+    s.pending["r4"] = {"command": "ls"}; s.ptools["r4"] = "Bash"; s.apply_perm("all")
+    assert "r4" not in s.pending and sent[-2]["request"] == {"subtype": "set_permission_mode", "mode": "default"}  # ...but approves waiting requests
+    s.apply_perm("auto"); assert sent[-1]["request"] == {"subtype": "set_permission_mode", "mode": "auto"}
+    for perm, flag in (("auto", True), ("ask", False), ("all", False)):  # auto mode is a flag of `claude`; the others are the app's
+        config.load_prefs = lambda: {"perm": perm}; cmds = []
+        def popen(cmd, **k): cmds.append(cmd); raise OSError("no claude in a check")
+        sessions.subprocess.Popen = popen
+        try: s._start()
+        except OSError: pass
+        assert (["--permission-mode", "auto"] == cmds[0][cmds[0].index("--permission-mode"):][:2] if flag else "--permission-mode" not in cmds[0]), cmds
+    config.load_prefs, sessions.subprocess.Popen = keep_prefs, keep_popen
 print("AUTO_OK")
 
 # Configuração: API keys a channel declares, the queue list, what an export would tie to this PC, GET /api/setup
