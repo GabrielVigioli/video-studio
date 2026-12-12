@@ -1032,6 +1032,8 @@
 "Sua conta do Claude (assinatura Pro ou Max) neste PC.": "Tu cuenta de Claude (plan Pro o Max) en este PC.",
 "Entrar": "Entrar",
 "Corta, junta e mostra os vídeos e as miniaturas.": "Corta, une y muestra los videos y las miniaturas.",
+"Python dos motores": "Python de los motores",
+"O Python em que os motores dos canais rodam, com o playwright que desenha as cenas.": "El Python en el que corren los motores de los canales, con el playwright que dibuja las escenas.",
 "yt-dlp (opcional)": "yt-dlp (opcional)",
 "Baixa vídeos de referência quando você cola um link no chat.": "Descarga videos de referencia cuando pegas un enlace en el chat.",
 "{} coisa faltando neste PC": "{} cosa falta en este PC",

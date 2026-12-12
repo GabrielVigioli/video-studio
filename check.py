@@ -236,9 +236,9 @@ with tempfile.TemporaryDirectory() as root:
         assert channels.find_program("xyz_tool") == os.path.join(root, "Prog", "Tool 2", "xyz_tool.exe") and channels.lacking({"programs": ["xyz_tool"], "env": []}) == []
         del channels.PROGRAMS["xyz_tool"]
     # macOS: an app that is never on PATH (Blender.app) is found by its path; Homebrew installs come from PROGRAMS only
-    app = os.path.join(root, "Fake.app", "xyz_mac"); os.makedirs(os.path.dirname(app)); open(app, "w").close()
-    channels.PROGRAMS["xyz_mac"] = {"mac_apps": {"xyz_mac": app}}
-    assert channels.find_program("xyz_mac") == (app if plat.IS_MAC else ""); del channels.PROGRAMS["xyz_mac"]
+    fake = os.path.join(root, "Fake.app", "xyz_mac"); os.makedirs(os.path.dirname(fake)); open(fake, "w").close()
+    channels.PROGRAMS["xyz_mac"] = {"mac_apps": {"xyz_mac": fake}}
+    assert channels.find_program("xyz_mac") == (fake if plat.IS_MAC else ""); del channels.PROGRAMS["xyz_mac"]
     assert pcsetup.fix_cmd("x", "ffmpeg")[:2] == (["winget", "install"] if plat.IS_WIN else ["brew", "install"])
     assert plat.data_dir("/code") in ("/code", os.path.abspath(os.path.expanduser(os.environ.get("VS_DATA", "/code"))))
     assert call("/api/setup/key", {"name": "CHECK_DEMO_API_KEY", "value": ""})[0] == 200

@@ -483,6 +483,7 @@ const TOOL_L = {  // name, what it does, button, official page
   claude: ['Claude Code', 'O app conversa com o Claude por ele: roteiro, voz, render, tudo.', 'Instalar', 'https://docs.anthropic.com/en/docs/claude-code/setup'],
   login: ['Login no Claude', 'Sua conta do Claude (assinatura Pro ou Max) neste PC.', 'Entrar', ''],
   ffmpeg: ['FFmpeg', 'Corta, junta e mostra os vídeos e as miniaturas.', 'Instalar', 'https://www.gyan.dev/ffmpeg/builds/'],
+  pyenv: ['Python dos motores', 'O Python em que os motores dos canais rodam, com o playwright que desenha as cenas.', 'Instalar', 'https://www.python.org/downloads/macos/'],
   ytdlp: ['yt-dlp (opcional)', 'Baixa vídeos de referência quando você cola um link no chat.', 'Instalar', 'https://github.com/yt-dlp/yt-dlp#installation'],
 };
 let SETUP = null, setupPoll = 0;

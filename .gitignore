@@ -18,5 +18,5 @@ build/
 dist/
 .venv/
 .venv-build/
-bin/
+/bin/
 *.spec

@@ -190,6 +190,8 @@ Drag `Video Studio.app` to Applications. An app you built yourself is unsigned, 
 
 The first time, the **Setup** page shows what is missing (Claude Code, the Claude login, ffmpeg, yt-dlp) and installs each piece with Homebrew or Claude's own installer, the way it uses winget on Windows. Connect your Claude plan there, then open the example channel.
 
+The `.app` carries a Python of its own that engines cannot use, so its Setup page also has an **Engine Python** step: a private environment in `~/Library/Application Support/Video Studio/engine-python` with `playwright`, made from Homebrew's `python3`. Engine commands and Claude's `python` run in it.
+
 What differs from Windows:
 
 | | Windows | macOS |
@@ -374,7 +376,7 @@ If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert t
 - `python check.py`, `python test_engine.py`, `python test_editor.py` and `python test_routes.py` run the tests. They work on temp folders, never on your channels. `python installer/smoke.py` runs all of them on a clean copy and starts the app once; the installer build runs it first and stops if it fails.
 - The code is one topic per file, listed at the top of `app.py`. The comment above `CHANNELS` in `config.py` describes a channel and the episode folder layout. A new HTTP route is one function in `routes.py` plus one `expect(...)` line in `test_routes.py`.
 - `python make_icon.py` rebuilds `ui/icon.ico`, `ui/icon.png` and `ui/icon.icns`.
-- Anything that differs between Windows and macOS goes through `plat.py` (open a file, reveal it, Trash, a terminal window, PATH, the OS language), so the rest of the code stays the same on both. `check.py`, `test_routes.py` and `test_editor.py` also run off Windows; `test_engine.py` still has Windows-only paths.
+- Anything that differs between Windows and macOS goes through `plat.py` (open a file, reveal it, Trash, a terminal window, PATH, the OS language), so the rest of the code stays the same on both. `check.py`, `test_routes.py`, `test_editor.py` and `test_engine.py` also run on macOS. Paths in the prompts the app writes for Claude use `/`, which both systems read.
 - The setup is `installer/ShortsStudio.iss` ([Inno Setup 6](https://jrsoftware.org/isinfo.php)) plus `installer/deps.ps1`, one step per dependency. Build it with `ISCC installer\ShortsStudio.iss`; the exe lands in `installer/Output/`.
 - Translations live in `ui/lang/en.js` and `ui/lang/es.js`: Portuguese source text on the left, translation on the right; `{}` stands for a value. `ui/i18n.js` applies them as the UI renders.
 - The UI is static files in `ui/`. Reload the window to see a change; restart `app.py` only for backend changes.

@@ -3,7 +3,7 @@
 Imports nothing of the app, so every module can. Windows behaviour is unchanged; macOS is the new branch; any other OS
 (Linux) gets the plain POSIX fallback so the tests and `python app.py --browser` still run there.
 """
-import os, shlex, shutil, subprocess, sys
+import glob, os, shlex, shutil, subprocess, sys, tempfile
 
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -46,7 +46,13 @@ def recycle(p):
         op = Op(None, 3, os.path.abspath(p) + "\0", None, 0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
         r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
         if r or op.fAnyOperationsAborted or os.path.exists(p): raise OSError(r or 1, "not sent to the Recycle Bin", p)
-    elif IS_MAC:  # Finder's own delete: puts it in the Trash with "Put Back" working
+    elif IS_MAC:
+        try:  # NSFileManager's trash: needs no Automation permission, which a signed app would have to ask for
+            from Foundation import NSFileManager, NSURL
+            ok, _, err = NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(NSURL.fileURLWithPath_(os.path.abspath(p)), None, None)
+            if ok and not os.path.exists(p): return
+            raise OSError(1, "not sent to the Trash: " + str(err and err.localizedDescription()), p)
+        except ImportError: pass  # no pyobjc (it comes with pywebview): Finder's own delete, which may ask for permission
         r = subprocess.run(["osascript", "-e", "on run argv", "-e", 'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)', "-e", "end run", os.path.abspath(p)],
                            capture_output=True, text=True, timeout=60)
         if r.returncode or os.path.exists(p): raise OSError(r.returncode or 1, "not sent to the Trash: " + r.stderr.strip(), p)
@@ -83,10 +89,24 @@ def fresh_path():
                 with winreg.OpenKey(root, key) as k: parts.append(os.path.expandvars(winreg.QueryValueEx(k, "Path")[0]))
             except OSError: pass
         parts += [os.path.expanduser(r"~\.local\bin"), os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links")]
-    elif IS_MAC: parts = [os.environ.get("PATH", "")] + [os.path.expanduser(d) for d in MAC_BIN]
+    elif IS_MAC:
+        parts = [os.environ.get("PATH", "")] + [os.path.expanduser(d) for d in MAC_BIN]
+        if FROZEN and os.path.isfile(os.path.join(engine_venv(), "bin", "python")):  # the app's own engine Python goes first
+            parts.insert(0, os.path.join(engine_venv(), "bin"))
     else: return
     os.environ["PATH"] = os.pathsep.join(dict.fromkeys(d for p in parts for d in p.split(os.pathsep) if d))  # called again after each install: no repeats
     if IS_MAC: python_shim()
+
+
+def engine_venv():
+    """Inside the macOS .app: the private Python environment the engines run in (made by the Setup page's "pyenv" step,
+    with playwright in it). The .app's own Python is frozen and the system's has no playwright."""
+    return os.path.join(data_dir(os.path.dirname(os.path.abspath(__file__))), "engine-python")
+
+
+def engine_venv_ready():
+    v = engine_venv()
+    return os.path.isfile(os.path.join(v, "bin", "python")) and bool(glob.glob(os.path.join(v, "lib", "python3*", "site-packages", "playwright")))
 
 
 def python_shim():
@@ -103,8 +123,10 @@ def python_shim():
 
 
 def real_python():
-    """A python to run engine commands with. Normally this one; inside the .app sys.executable is the app itself, so use the system's."""
+    """A python to run engine commands with. Normally this one; inside the .app sys.executable is the app itself, so use the
+    engine environment (engine_venv), else the system's."""
     if not FROZEN: return sys.executable
+    if os.path.isfile(v := os.path.join(engine_venv(), "bin", "python")): return v
     return next((w for n in ("python3", "python") if (w := shutil.which(n))), "python3")
 
 
@@ -112,9 +134,11 @@ def terminal(script, cwd=None):
     """Run a shell script in a new, visible terminal window (the user can watch it and type in it)."""
     if IS_WIN: raise NotImplementedError("Windows opens its own consoles")
     if not IS_MAC: return subprocess.Popen(["x-terminal-emulator", "-e", "bash", "-lc", script], cwd=cwd)
-    line = (f"cd {shlex.quote(cwd)} && " if cwd else "") + script
-    esc = line.replace("\\", "\\\\").replace('"', '\\"')
-    return subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{esc}"', "-e", 'tell application "Terminal" to activate'])
+    # a .command file opened in Terminal: no Apple Events, so a signed app needs no Automation permission. It deletes itself.
+    fd, f = tempfile.mkstemp(prefix="videostudio-", suffix=".command")
+    with os.fdopen(fd, "w") as fh: fh.write('#!/bin/bash\nrm -f "$0"\n' + (f"cd {shlex.quote(cwd)} || exit 1\n" if cwd else "") + script + "\n")
+    os.chmod(f, 0o700)
+    return subprocess.Popen(["open", "-a", "Terminal", f])
 
 
 def alert(text, title=NAME):

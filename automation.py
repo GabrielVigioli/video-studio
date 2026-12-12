@@ -162,16 +162,16 @@ def auto_rules():
     """The mixed/auto rules in the UI language (L reads the prefs at call time)."""
     return config.L(
         "nas portas que seriam do usuário, aprove você mesmo depois das checagens da skill e grave em episode.json \"gates\": {\"<etapa>\": {\"by\": \"claude\", \"at\": \"AAAA-MM-DD HH:MM\"}}; "
-        "um defeito visível que as checagens acham você corrige antes de aprovar. Entregue o final em entrega\\ com ## TITLE, ## DESCRIPTION e ## TAGS (separadas por vírgula) no roteiro; "
-        "vídeo horizontal leva thumbnail 1280x720 em entrega\\thumb.jpg. O app posta no YouTube sozinho, agendado. Não faça a limpeza nem a retro: escreva as melhorias propostas em "
+        "um defeito visível que as checagens acham você corrige antes de aprovar. Entregue o final em entrega/ com ## TITLE, ## DESCRIPTION e ## TAGS (separadas por vírgula) no roteiro; "
+        "vídeo horizontal leva thumbnail 1280x720 em entrega/thumb.jpg. O app posta no YouTube sozinho, agendado. Não faça a limpeza nem a retro: escreva as melhorias propostas em "
         "retro_pendente.md na pasta do episódio e grave a porta retro como by claude. Não mude skills nem engine.",
         "at the gates that would be the user's, approve yourself after the skill's checks and record in episode.json \"gates\": {\"<stage>\": {\"by\": \"claude\", \"at\": \"YYYY-MM-DD HH:MM\"}}; "
-        "fix a visible defect the checks find before approving. Deliver the final in entrega\\ with ## TITLE, ## DESCRIPTION and ## TAGS (comma separated) in the script; "
-        "a horizontal video gets a 1280x720 thumbnail at entrega\\thumb.jpg. The app posts to YouTube by itself, scheduled. Skip cleanup and the retro: write the proposed improvements to "
+        "fix a visible defect the checks find before approving. Deliver the final in entrega/ with ## TITLE, ## DESCRIPTION and ## TAGS (comma separated) in the script; "
+        "a horizontal video gets a 1280x720 thumbnail at entrega/thumb.jpg. The app posts to YouTube by itself, scheduled. Skip cleanup and the retro: write the proposed improvements to "
         "retro_pendente.md in the episode folder and record the retro gate as by claude. Do not change skills or the engine.",
         "en las puertas que serían del usuario, aprueba tú mismo después de las comprobaciones de la skill y graba en episode.json \"gates\": {\"<etapa>\": {\"by\": \"claude\", \"at\": \"AAAA-MM-DD HH:MM\"}}; "
-        "corrige un defecto visible que encuentren las comprobaciones antes de aprobar. Entrega el final en entrega\\ con ## TITLE, ## DESCRIPTION y ## TAGS (separadas por comas) en el guion; "
-        "un video horizontal lleva miniatura 1280x720 en entrega\\thumb.jpg. La app publica en YouTube sola, programado. No hagas la limpieza ni la retro: escribe las mejoras propuestas en "
+        "corrige un defecto visible que encuentren las comprobaciones antes de aprobar. Entrega el final en entrega/ con ## TITLE, ## DESCRIPTION y ## TAGS (separadas por comas) en el guion; "
+        "un video horizontal lleva miniatura 1280x720 en entrega/thumb.jpg. La app publica en YouTube sola, programado. No hagas la limpieza ni la retro: escribe las mejoras propuestas en "
         "retro_pendente.md en la carpeta del episodio y graba la puerta retro como by claude. No cambies skills ni el motor.")
 
 
@@ -192,54 +192,54 @@ def style_msg(c):
     """First message of a new channel's style conversation; its cwd is the channel root."""
     models, rules = skills(*getattr(config.my_channels, "MODEL_SKILLS", ())), skills("shorts-quality", "render-farm")
     skill = os.path.join(config.SKILLS, c['skill'], 'SKILL.md')
-    lay = ("<slug>\\script_v*.md (## TITLE, ## DESCRIPTION), <slug>\\episode.json, out\\vo*.wav, out\\stills\\*.png, "
-           "out\\test_v*.mp4, out\\final_v*.mp4, out\\timeline.json (beats, words, shots for the Review timeline), entrega\\*.mp4, entrega\\ENTREGA.txt; "
-           "for the Review tab: next to each out\\test_vN.mp4 / final_vN.mp4 a sidecar out\\test_vN.json (that render's beats, words, shots, "
+    lay = ("<slug>/script_v*.md (## TITLE, ## DESCRIPTION), <slug>/episode.json, out/vo*.wav, out/stills/*.png, "
+           "out/test_v*.mp4, out/final_v*.mp4, out/timeline.json (beats, words, shots for the Review timeline), entrega/*.mp4, entrega/ENTREGA.txt; "
+           "for the Review tab: next to each out/test_vN.mp4 / final_vN.mp4 a sidecar out/test_vN.json (that render's beats, words, shots, "
            "sfx, stills with t and shot, checks; the format is in the example engine's README), and engine.json in this folder with "
            "\"commands\" (frame <ep> <t> printing the png path last, test, stills) and \"needs\" ({\"programs\": [...], \"env\": [API key names, never their values]}), as in the example engine.json")
     pt = (f'Você está criando um canal novo no Video Studio: "{c["name"]}". Esta pasta é a raiz do canal; cada episódio vai depois em <slug>\\.\n'
-          "1. Leia _style\\brief.md e _style\\refs.txt.\n"
-          "2. Se houver referências: links do YouTube, baixe com yt-dlp em _style\\refs\\ (link de canal: os ~8 Shorts mais vistos, ou os mais novos; diga quais). "
+          "1. Leia _style/brief.md e _style/refs.txt.\n"
+          "2. Se houver referências: links do YouTube, baixe com yt-dlp em _style/refs/ (link de canal: os ~8 Shorts mais vistos, ou os mais novos; diga quais). "
           "Caminhos locais (mp4 ou pasta): leia no lugar, nunca copie. Antes de downloads grandes ou de qualquer coisa que gaste créditos, me pergunte.\n"
           "3. Para cada referência, com ffmpeg/ffprobe: folha de contato, duração dos planos e cortes, palavras por segundo "
           "(não há whisper: use as legendas automáticas, yt-dlp --write-auto-subs --skip-download; sem legenda, me pergunte), "
           "o gancho dos primeiros 2 s, câmera, paleta, personagens, densidade de SFX e música, títulos. "
           "Sem referências, monte o estilo a partir do prompt.\n"
-          "4. Escreva _style\\STYLE.md: o que faz funcionar; números (duração do plano, palavras/s, duração do vídeo); visual; som; "
+          "4. Escreva _style/STYLE.md: o que faz funcionar; números (duração do plano, palavras/s, duração do vídeo); visual; som; "
           "fórmula da história; fórmula do título; quadros de exemplo (png em _style\\, o app mostra); e uma seção \"Não copiar\" "
           "(nomes, personagens, arte, música; a nossa marca própria no lugar).\n"
           f"5. Me peça no chat para aprovar o STYLE.md. Só depois do meu OK escreva a skill {skill}"
-          + (f", no modelo das skills {' e '.join(models)} (leia)" if models else f", no modelo do engine de exemplo em {config.EXAMPLE} (leia o README, a skill e _engine\\make.py)")
+          + (f", no modelo das skills {' e '.join(models)} (leia)" if models else f", no modelo do engine de exemplo em {config.EXAMPLE} (leia o README, a skill e _engine/make.py)")
           + (f", copiando para dentro dela as regras de {' e '.join(rules)} que valem para o canal (o canal tem que funcionar num PC sem essas skills; nada de caminhos deste PC)" if rules else ", sem caminhos deste PC")
           + f", com o layout de pastas que o app lê: {lay}.")
-    en = (f'You are creating a new channel in Video Studio: "{c["name"]}". This folder is the channel root; each episode goes in <slug>\\ later.\n'
-          "1. Read _style\\brief.md and _style\\refs.txt.\n"
-          "2. If there are references: YouTube links, download them with yt-dlp into _style\\refs\\ (a channel link: its ~8 most viewed Shorts, or the newest; say which). "
+    en = (f'You are creating a new channel in Video Studio: "{c["name"]}". This folder is the channel root; each episode goes in <slug>/ later.\n'
+          "1. Read _style/brief.md and _style/refs.txt.\n"
+          "2. If there are references: YouTube links, download them with yt-dlp into _style/refs/ (a channel link: its ~8 most viewed Shorts, or the newest; say which). "
           "Local paths (mp4 or folder): read them in place, never copy. Before big downloads or anything that spends credits, ask me.\n"
           "3. For each reference, with ffmpeg/ffprobe: contact sheet, shot lengths and cuts, words per second "
           "(there is no whisper: use the auto captions, yt-dlp --write-auto-subs --skip-download; no captions, ask me), "
           "the hook of the first 2 s, camera, palette, characters, SFX and music density, titles. "
           "No references: build the style from the prompt.\n"
-          "4. Write _style\\STYLE.md: what makes it work; numbers (shot length, words/s, video length); look; sound; "
+          "4. Write _style/STYLE.md: what makes it work; numbers (shot length, words/s, video length); look; sound; "
           "story formula; title formula; example frames (png in _style\\, the app shows them); and a \"Do not copy\" section "
           "(names, characters, art, music; our own brand instead).\n"
           f"5. Ask me in the chat to approve STYLE.md. Only after my OK, write the skill {skill}"
-          + (f", modeled on the skills {' and '.join(models)} (read them)" if models else f", modeled on the example engine in {config.EXAMPLE} (read its README, skill and _engine\\make.py)")
+          + (f", modeled on the skills {' and '.join(models)} (read them)" if models else f", modeled on the example engine in {config.EXAMPLE} (read its README, skill and _engine/make.py)")
           + (f", copying into it the rules of {' and '.join(rules)} that apply to the channel (the channel must work on a PC without those skills; no paths of this PC)" if rules else ", with no paths of this PC")
           + f", with the folder layout the app reads: {lay}.")
     es = (f'Estás creando un canal nuevo en Video Studio: "{c["name"]}". Esta carpeta es la raíz del canal; cada episodio va después en <slug>\\.\n'
-          "1. Lee _style\\brief.md y _style\\refs.txt.\n"
-          "2. Si hay referencias: enlaces de YouTube, descárgalos con yt-dlp en _style\\refs\\ (enlace de canal: sus ~8 Shorts más vistos, o los más nuevos; di cuáles). "
+          "1. Lee _style/brief.md y _style/refs.txt.\n"
+          "2. Si hay referencias: enlaces de YouTube, descárgalos con yt-dlp en _style/refs/ (enlace de canal: sus ~8 Shorts más vistos, o los más nuevos; di cuáles). "
           "Rutas locales (mp4 o carpeta): léelas en su lugar, nunca copies. Antes de descargas grandes o de cualquier cosa que gaste créditos, pregúntame.\n"
           "3. Para cada referencia, con ffmpeg/ffprobe: hoja de contacto, duración de los planos y cortes, palabras por segundo "
           "(no hay whisper: usa los subtítulos automáticos, yt-dlp --write-auto-subs --skip-download; sin subtítulos, pregúntame), "
           "el gancho de los primeros 2 s, cámara, paleta, personajes, densidad de SFX y música, títulos. "
           "Sin referencias, arma el estilo a partir del prompt.\n"
-          "4. Escribe _style\\STYLE.md: lo que lo hace funcionar; números (duración del plano, palabras/s, duración del video); imagen; sonido; "
+          "4. Escribe _style/STYLE.md: lo que lo hace funcionar; números (duración del plano, palabras/s, duración del video); imagen; sonido; "
           "fórmula de la historia; fórmula del título; fotogramas de ejemplo (png en _style\\, la app los muestra); y una sección \"No copiar\" "
           "(nombres, personajes, arte, música; nuestra marca propia en su lugar).\n"
           f"5. Pídeme en el chat que apruebe el STYLE.md. Solo después de mi OK escribe la skill {skill}"
-          + (f", siguiendo el modelo de las skills {' y '.join(models)} (léelas)" if models else f", siguiendo el motor de ejemplo en {config.EXAMPLE} (lee su README, la skill y _engine\\make.py)")
+          + (f", siguiendo el modelo de las skills {' y '.join(models)} (léelas)" if models else f", siguiendo el motor de ejemplo en {config.EXAMPLE} (lee su README, la skill y _engine/make.py)")
           + (f", copiando dentro de ella las reglas de {' y '.join(rules)} que valen para el canal (el canal tiene que funcionar en un PC sin esas skills; nada de rutas de este PC)" if rules else ", sin rutas de este PC")
           + f", con la estructura de carpetas que lee la app: {lay}.")
     return config.L(pt, en, es)

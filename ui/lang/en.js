@@ -1071,6 +1071,8 @@
 "Sua conta do Claude (assinatura Pro ou Max) neste PC.": "Your Claude account (Pro or Max plan) on this PC.",
 "Entrar": "Log in",
 "Corta, junta e mostra os vídeos e as miniaturas.": "Cuts, joins and shows the videos and thumbnails.",
+"Python dos motores": "Engine Python",
+"O Python em que os motores dos canais rodam, com o playwright que desenha as cenas.": "The Python the channel engines run in, with the playwright that draws the scenes.",
 "yt-dlp (opcional)": "yt-dlp (optional)",
 "Baixa vídeos de referência quando você cola um link no chat.": "Downloads reference videos when you paste a link in the chat.",
 "{} coisa faltando neste PC": "{} thing missing on this PC",

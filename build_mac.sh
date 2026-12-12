@@ -11,13 +11,13 @@ PY=${PYTHON:-$(command -v python3.13 || command -v python3.12 || command -v pyth
 . .venv-build/bin/activate
 python -m pip install --quiet --upgrade pip pyinstaller -r requirements.txt
 [ -f ui/icon.icns ] || python make_icon.py
-python check.py && python test_routes.py && python test_editor.py   # the app must pass its own tests before it ships
+python check.py && python test_routes.py && python test_editor.py && python test_engine.py   # the app must pass its own tests before it ships
 rm -rf build dist
 pyinstaller --noconfirm --windowed --name "Video Studio" --icon ui/icon.icns \
   --osx-bundle-identifier com.gabrielvigioli.videostudio \
   --add-data "ui:ui" --add-data "examples:examples" --add-data "skills:skills" \
   --add-data "editor.py:." --add-data "plat.py:." \
-  --collect-submodules webview --hidden-import my_channels \
+  --collect-submodules webview $([ -f my_channels.py ] && echo --hidden-import my_channels) \
   app.py 2>&1 | grep -v "^$" | tail -n 25 || true
 APP="dist/Video Studio.app"
 [ -d "$APP" ] || { echo "build failed"; exit 1; }

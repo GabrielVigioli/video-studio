@@ -13,7 +13,7 @@ def fresh_path():
 # ---------- Configuração: what this PC needs, with a button for each missing piece ----------
 AUTH = {"at": 0.0, "v": (False, "")}  # `claude auth status`, asked at most every 30 s
 FIXES = {}  # deps.ps1 step -> {"state": "running" | "ok" | "fail", "log": its failure line}
-FIX_STEPS = ("ffmpeg", "ytdlp", "claude", "login")  # the installer's own steps (installer/deps.ps1), run again from the page
+FIX_STEPS = ("ffmpeg", "ytdlp", "claude", "login", "pyenv")  # pyenv: macOS .app only, the engines' own Python (plat.engine_venv)  # the installer's own steps (installer/deps.ps1), run again from the page
 # plus "winget:<id>" for a package of PROGRAMS, so a channel's own program installs from the page too
 
 
@@ -40,7 +40,14 @@ def fix_cmd(step, pkg):
         return ["brew", "install", *(["--cask"] if cask else []), pkg]
     return {"ffmpeg": ["brew", "install", "ffmpeg"], "ytdlp": ["brew", "install", "yt-dlp"],
             "claude": ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"],  # the official Claude Code installer
-            "login": [sessions.claude_exe(), "auth", "login", "--claudeai"]}[step]  # opens claude.ai in the browser
+            "login": [sessions.claude_exe(), "auth", "login", "--claudeai"],  # opens claude.ai in the browser
+            "pyenv": ["bash", "-c", PYENV, "pyenv", plat.engine_venv()]}[step]
+
+
+# the engines' Python for the .app: Homebrew's python3 (installed if missing; /usr/bin/python3 may be the Xcode stub), a venv, playwright
+PYENV = ('PY=$(command -v /opt/homebrew/bin/python3 /usr/local/bin/python3 | head -n 1); '
+         '[ -n "$PY" ] || { brew install python@3.13 && PY="$(brew --prefix)/bin/python3"; } && '
+         '"$PY" -m venv "$1" && "$1/bin/python" -m pip install --upgrade pip playwright')
 
 
 def run_fix(step):
@@ -48,7 +55,7 @@ def run_fix(step):
     pm = "winget:" if plat.IS_WIN else "brew:"
     pkg = step[len(pm):] if step.startswith(pm) else ""
     known = {h.get("winget" if plat.IS_WIN else "brew") for h in channels.PROGRAMS.values()} - {None}
-    if step not in FIX_STEPS and pkg not in known: raise ValueError("unknown step")
+    if step not in FIX_STEPS and pkg not in known or step == "pyenv" and plat.IS_WIN: raise ValueError("unknown step")
     if (FIXES.get(step) or {}).get("state") == "running": return
     FIXES[step] = {"state": "running", "log": ""}
     cmd = fix_cmd(step, pkg)
@@ -71,6 +78,8 @@ def setup_state():
              {"id": "login", "ok": login, "fix": "login", "need": True, "who": email},
              {"id": "ffmpeg", "ok": have("ffmpeg", "ffprobe"), "fix": "ffmpeg", "need": True},
              {"id": "ytdlp", "ok": have("yt-dlp"), "fix": "ytdlp", "need": False}]
+    if plat.IS_MAC and plat.FROZEN:  # the .app's Python is frozen: engines run in their own environment, with playwright
+        tools.append({"id": "pyenv", "ok": plat.engine_venv_ready(), "fix": "pyenv", "need": True})
     saved, chans = config.load_keys(), []
     for c in config.CHANNELS:
         n = channels.needs_of(c) if os.path.isdir(c["cwd"]) else None

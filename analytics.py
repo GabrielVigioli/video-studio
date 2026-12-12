@@ -181,22 +181,22 @@ VID_SCHEMA = """{"headline": "<the main conclusion, one short sentence>", "summa
 
 def video_msg(c, v, stage, todo):
     """One video's analysis: Claude writes _analytics/videos/<id>/ANALISE.json, drawn on its page and on its episode."""
-    p = f"_analytics\\videos\\{v['id']}"
+    p = f"_analytics/videos/{v['id']}"
     when = {"48h": config.L("48 h depois de publicar", "48 h after posting", "48 h después de publicar")}.get(stage, "")
     fu = an_follow_msg({"next": (todo or {}).get("items") or []}, True)
-    return config.L(f"Analise o vídeo \"{v['title']}\" ({v['id']}){' ' + when if when else ''}. Números: a entrada dele em _analytics\\youtube.json (compare com a média do canal) "
-             f"e {p}\\video.json (views por dia, tráfego, curva de retenção com 100 pontos). Abra o roteiro e a timeline do episódio (campo folder) para dizer em que segundo e por quê "
-             f"as pessoas ficam ou saem. Grave {p}\\ANALISE.json em JSON válido, neste formato:\n" + VID_SCHEMA + fu +
+    return config.L(f"Analise o vídeo \"{v['title']}\" ({v['id']}){' ' + when if when else ''}. Números: a entrada dele em _analytics/youtube.json (compare com a média do canal) "
+             f"e {p}/video.json (views por dia, tráfego, curva de retenção com 100 pontos). Abra o roteiro e a timeline do episódio (campo folder) para dizer em que segundo e por quê "
+             f"as pessoas ficam ou saem. Grave {p}/ANALISE.json em JSON válido, neste formato:\n" + VID_SCHEMA + fu +
              "\nRegras: itens de até 15 palavras; moments com 2 a 5 segundos da curva (quedas e picos); followup só com os itens do checklist, senão []; next com 2 a 4 ações. "
              "Textos em português. No chat, responda só com a conclusão em 2 frases. Não mude a skill nem a engine sem o meu OK.",
-             f"Analyse the video \"{v['title']}\" ({v['id']}){' ' + when if when else ''}. Numbers: its entry in _analytics\\youtube.json (compare with the channel average) "
-             f"and {p}\\video.json (daily views, traffic, a 100-point retention curve). Open the episode's script and timeline (folder field) to say at which second and why "
-             f"people stay or leave. Write {p}\\ANALISE.json as valid JSON, in this format:\n" + VID_SCHEMA + fu +
+             f"Analyse the video \"{v['title']}\" ({v['id']}){' ' + when if when else ''}. Numbers: its entry in _analytics/youtube.json (compare with the channel average) "
+             f"and {p}/video.json (daily views, traffic, a 100-point retention curve). Open the episode's script and timeline (folder field) to say at which second and why "
+             f"people stay or leave. Write {p}/ANALISE.json as valid JSON, in this format:\n" + VID_SCHEMA + fu +
              "\nRules: items of up to 15 words; moments with 2 to 5 seconds of the curve (drops and peaks); followup only with the checklist items, else []; next with 2 to 4 actions. "
              "Texts in English. In the chat, answer only with the conclusion in 2 sentences. Do not change the skill or the engine without my OK.",
-             f"Analiza el vídeo \"{v['title']}\" ({v['id']}){' ' + when if when else ''}. Números: su entrada en _analytics\\youtube.json (compara con la media del canal) "
-             f"y {p}\\video.json (vistas por día, tráfico, curva de retención de 100 puntos). Abre el guion y la timeline del episodio (campo folder) para decir en qué segundo y por qué "
-             f"la gente se queda o se va. Guarda {p}\\ANALISE.json en JSON válido, en este formato:\n" + VID_SCHEMA + fu +
+             f"Analiza el vídeo \"{v['title']}\" ({v['id']}){' ' + when if when else ''}. Números: su entrada en _analytics/youtube.json (compara con la media del canal) "
+             f"y {p}/video.json (vistas por día, tráfico, curva de retención de 100 puntos). Abre el guion y la timeline del episodio (campo folder) para decir en qué segundo y por qué "
+             f"la gente se queda o se va. Guarda {p}/ANALISE.json en JSON válido, en este formato:\n" + VID_SCHEMA + fu +
              "\nReglas: ítems de hasta 15 palabras; moments con 2 a 5 segundos de la curva (caídas y picos); followup solo con los ítems del checklist, si no []; next con 2 a 4 acciones. "
              "Textos en español. En el chat, responde solo con la conclusión en 2 frases. No cambies la skill ni el engine sin mi OK.")
 
@@ -244,21 +244,21 @@ CMP_SCHEMA = """{"headline": "<the main conclusion, one short sentence>", "summa
 
 def cmp_msg(vs):
     """A comparison's analysis: Claude writes _analytics/cmp/<ids>/ANALISE.json, drawn as cards on the comparison page."""
-    p = "_analytics\\cmp\\" + ".".join(v["id"] for v in vs)
+    p = "_analytics/cmp/" + ".".join(v["id"] for v in vs)
     ls = "".join(f"\n{i}. \"{' '.join(str(v['title']).split())[:100]}\" ({v['id']})" for i, v in enumerate(vs, 1))
-    return config.L(f"Compare estes {len(vs)} vídeos, numerados nesta ordem:{ls}\nNúmeros: a entrada de cada um em _analytics\\youtube.json (e a mediana do canal) e "
-             f"_analytics\\videos\\<id>\\video.json (views por dia, tráfego, curva de retenção). Abra o roteiro e a timeline de cada episódio (campo folder) e diga o que o melhor "
-             f"fez de diferente: gancho dos 3 primeiros segundos, ritmo, planos, assunto, título. Grave {p}\\ANALISE.json em JSON válido, neste formato:\n" + CMP_SCHEMA +
+    return config.L(f"Compare estes {len(vs)} vídeos, numerados nesta ordem:{ls}\nNúmeros: a entrada de cada um em _analytics/youtube.json (e a mediana do canal) e "
+             f"_analytics/videos/<id>/video.json (views por dia, tráfego, curva de retenção). Abra o roteiro e a timeline de cada episódio (campo folder) e diga o que o melhor "
+             f"fez de diferente: gancho dos 3 primeiros segundos, ritmo, planos, assunto, título. Grave {p}/ANALISE.json em JSON válido, neste formato:\n" + CMP_SCHEMA +
              "\nRegras: itens de até 15 palavras; cite os vídeos pelo número (vídeo 1, vídeo 2); why, repeat e avoid com 2 a 4 itens; next com 2 a 4 ações. "
              "Textos em português. No chat, responda só com a conclusão em 2 frases. Não mude a skill nem a engine sem o meu OK.",
-             f"Compare these {len(vs)} videos, numbered in this order:{ls}\nNumbers: each one's entry in _analytics\\youtube.json (and the channel median) and "
-             f"_analytics\\videos\\<id>\\video.json (daily views, traffic, retention curve). Open each episode's script and timeline (folder field) and say what the best one "
-             f"did differently: the hook of the first 3 seconds, pace, shots, topic, title. Write {p}\\ANALISE.json as valid JSON, in this format:\n" + CMP_SCHEMA +
+             f"Compare these {len(vs)} videos, numbered in this order:{ls}\nNumbers: each one's entry in _analytics/youtube.json (and the channel median) and "
+             f"_analytics/videos/<id>/video.json (daily views, traffic, retention curve). Open each episode's script and timeline (folder field) and say what the best one "
+             f"did differently: the hook of the first 3 seconds, pace, shots, topic, title. Write {p}/ANALISE.json as valid JSON, in this format:\n" + CMP_SCHEMA +
              "\nRules: items of up to 15 words; name the videos by number (video 1, video 2); why, repeat and avoid with 2 to 4 items; next with 2 to 4 actions. "
              "Texts in English. In the chat, answer only with the conclusion in 2 sentences. Do not change the skill or the engine without my OK.",
-             f"Compara estos {len(vs)} vídeos, numerados en este orden:{ls}\nNúmeros: la entrada de cada uno en _analytics\\youtube.json (y la mediana del canal) y "
-             f"_analytics\\videos\\<id>\\video.json (vistas por día, tráfico, curva de retención). Abre el guion y la timeline de cada episodio (campo folder) y di qué hizo "
-             f"distinto el mejor: el gancho de los 3 primeros segundos, ritmo, planos, tema, título. Guarda {p}\\ANALISE.json en JSON válido, en este formato:\n" + CMP_SCHEMA +
+             f"Compara estos {len(vs)} vídeos, numerados en este orden:{ls}\nNúmeros: la entrada de cada uno en _analytics/youtube.json (y la mediana del canal) y "
+             f"_analytics/videos/<id>/video.json (vistas por día, tráfico, curva de retención). Abre el guion y la timeline de cada episodio (campo folder) y di qué hizo "
+             f"distinto el mejor: el gancho de los 3 primeros segundos, ritmo, planos, tema, título. Guarda {p}/ANALISE.json en JSON válido, en este formato:\n" + CMP_SCHEMA +
              "\nReglas: ítems de hasta 15 palabras; nombra los vídeos por número (vídeo 1, vídeo 2); why, repeat y avoid con 2 a 4 ítems; next con 2 a 4 acciones. "
              "Textos en español. En el chat, responde solo con la conclusión en 2 frases. No cambies la skill ni el engine sin mi OK.")
 
@@ -404,21 +404,21 @@ def analysis_msg(c, rep, prev=None, scope=""):
         fu += config.L(f"\nEscopo escolhido pelo usuário: analise só estes {len(pick)} vídeos (de {since} em diante), ignore os outros em cards, padrões e médias: {ids}.",
                 f"\nScope picked by the user: analyse only these {len(pick)} videos (from {since} on), leave the others out of cards, patterns and averages: {ids}.",
                 f"\nAlcance elegido por el usuario: analiza solo estos {len(pick)} vídeos (desde {since}), deja los demás fuera de cards, patrones y medias: {ids}.")
-    return config.L(f"Atualizei _analytics\\youtube.md e youtube.json com os números do canal {t} no YouTube ({n} vídeos). "
+    return config.L(f"Atualizei _analytics/youtube.md e youtube.json com os números do canal {t} no YouTube ({n} vídeos). "
              "Analise os vídeos principais, os melhores e os piores: abra os roteiros e as entregas dos episódios (campo folder) para dizer POR QUE cada número saiu assim. "
-             "Grave _analytics\\ANALISE.json (substitua o anterior), em JSON válido, neste formato. O app desenha cada card com a miniatura, a curva de retenção e os números do vídeo, "
+             "Grave _analytics/ANALISE.json (substitua o anterior), em JSON válido, neste formato. O app desenha cada card com a miniatura, a curva de retenção e os números do vídeo, "
              "então escreva só o porquê e o que mudar:\n" + AN_SCHEMA + fu + "\nRegras: ids de youtube.json, só vídeos com 100 views ou mais e sem skip: true (o YouTube não mostrou no feed); why e fix com 1 a 3 itens de até 15 palavras, "
              "concretos (segundo, plano, palavra do título); 0 a 2 cards pattern; next com 3 a 5 ações para o próximo vídeo; engine pode ser []. "
              "Textos em português. No chat, responda só com a conclusão em 2 frases. Não mude a skill nem a engine sem o meu OK.",
-             f"I updated _analytics\\youtube.md and youtube.json with the YouTube numbers of the channel {t} ({n} videos). "
+             f"I updated _analytics/youtube.md and youtube.json with the YouTube numbers of the channel {t} ({n} videos). "
              "Analyse the main videos, the best and the worst: open the episode scripts and deliveries (folder field) to say WHY each number came out that way. "
-             "Write _analytics\\ANALISE.json (replace the previous one), as valid JSON, in this format. The app draws each card with the video's thumbnail, retention curve and numbers, "
+             "Write _analytics/ANALISE.json (replace the previous one), as valid JSON, in this format. The app draws each card with the video's thumbnail, retention curve and numbers, "
              "so write only the why and what to change:\n" + AN_SCHEMA + fu + "\nRules: ids from youtube.json, only videos with 100 views or more and without skip: true (YouTube did not show them in the feed); why and fix with 1 to 3 items of up to 15 words, "
              "concrete (second, shot, title word); 0 to 2 pattern cards; next with 3 to 5 actions for the next video; engine may be []. "
              "Texts in English. In the chat, answer only with the conclusion in 2 sentences. Do not change the skill or the engine without my OK.",
-             f"Actualicé _analytics\\youtube.md y youtube.json con los números del canal {t} en YouTube ({n} vídeos). "
+             f"Actualicé _analytics/youtube.md y youtube.json con los números del canal {t} en YouTube ({n} vídeos). "
              "Analiza los vídeos principales, los mejores y los peores: abre los guiones y las entregas de los episodios (campo folder) para decir POR QUÉ cada número salió así. "
-             "Guarda _analytics\\ANALISE.json (reemplaza el anterior), en JSON válido, en este formato. La app dibuja cada card con la miniatura, la curva de retención y los números del vídeo, "
+             "Guarda _analytics/ANALISE.json (reemplaza el anterior), en JSON válido, en este formato. La app dibuja cada card con la miniatura, la curva de retención y los números del vídeo, "
              "así que escribe solo el porqué y qué cambiar:\n" + AN_SCHEMA + fu + "\nReglas: ids de youtube.json, solo vídeos con 100 vistas o más y sin skip: true (YouTube no los mostró en el feed); why y fix con 1 a 3 ítems de hasta 15 palabras, "
              "concretos (segundo, plano, palabra del título); 0 a 2 cards pattern; next con 3 a 5 acciones para el próximo vídeo; engine puede ser []. "
              "Textos en español. En el chat, responde solo con la conclusión en 2 frases. No cambies la skill ni el engine sin mi OK.")
