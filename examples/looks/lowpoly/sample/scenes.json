@@ -1,0 +1,6 @@
+{
+  "1": {"preset": "lowpoly", "build": ["site", "base"], "focus": "island", "yaw": [-30, 4], "pitch": [8, 13]},
+  "2": {"preset": "lowpoly", "build": ["base", "chimney"], "focus": "cabin", "yaw": [-24, 30], "pitch": [10, 17]},
+  "3": {"preset": "lowpoly", "build": ["chimney", "done"], "focus": ["cabin", "island"], "dist": [14.5, 29], "yaw": [26, -16], "pitch": [8, 10],
+        "label": "Home", "labelOn": "cabin", "labelAt": 2.6, "big": true}
+}

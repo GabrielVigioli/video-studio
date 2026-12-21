@@ -16,3 +16,34 @@ keys.json
 deliveries/
 .venv/
 start.sh
+
+# secrets and private signing keys, templates included
+.dev.vars*
+.env*
+*.env
+*.pem
+*.key
+*.pfx
+*.p12
+
+# local tools and private packs
+node_modules/
+.wrangler/
+/viral_engines/
+/.channels-*.tmp
+/.engine-install*.json
+/.engine-install*.tmp
+/.studio.lock
+.ss-install-*/
+*.ssengine
+
+# commerce: its code and tests are tracked, its packs and data are not
+/commerce/private/
+/commerce/dist/
+/commerce/supabase/.temp/
+/commerce/supabase/.branches/
+/commerce/**/*.zip
+/commerce/**/*.ssengine
+/commerce/**/*.db
+/commerce/**/*.sqlite
+/commerce/**/*.sqlite-*

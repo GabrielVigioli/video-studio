@@ -245,9 +245,9 @@ window.Editor = (() => {
     track('words', 'overlay', 'Fala', (L.words || []).map((w, i, ws) => ({ id: 'w' + i, type: 'text', text: w.w, at: w.t0, dur: Math.max(0.04, Math.min(w.t1, ws[i + 1]?.t0 ?? w.t1) - w.t0), ro: true,
       title: `${w.w} · ${I18N.t('duplo clique corrige a legenda')}` })), { ro: true });
     track('beats', 'overlay', 'Beats', pace().map((b, i) => ({ id: 'b' + i, type: 'text', text: `${b.n} ${b.text || ''}`, at: b.t0, dur: b.t1 - b.t0, ro: true,
-      cls: b.wps > FAST ? 'bad' : b.wps > 3 ? 'warn' : '', title: tf('Beat {}: {} palavras por segundo', b.n, b.wps.toFixed(1)) })), { ro: true });
+      cls: b.wps > FAST ? 'bad' : '', title: tf('Beat {}: {} palavras por segundo', b.n, b.wps.toFixed(1)) })), { ro: true });
     track('shots', 'visual', 'Cenas', shots.map((s, i) => ({ id: 's' + i, type: 'video', src: v.url, in: s.t0, at: s.t0, dur: s.t1 - s.t0, volume: 0, ro: true,
-      text: [s.id, s.set].filter(Boolean).join(' · '), cls: s.t1 - s.t0 > LONG_SHOT ? 'warn' : '' })), { ro: true });
+      text: [s.id, s.set].filter(Boolean).join(' · ') })), { ro: true });
     for (const [k, url] of Object.entries(stems)) if (!(k === 'sfx' && cues.length))  // the effects stem is drawn cue by cue below
       track(k, 'audio', STEM[k] || k, [{ id: 'a' + k, type: 'audio', src: url, at: 0, dur: D, ro: true, text: I18N.t(STEM[k] || k) }], { ro: true, muted: !!mix.mute[k] });
     if (!Object.keys(stems).length) track('video', 'audio', 'Áudio', [{ id: 'av', type: 'audio', src: v.url, at: 0, dur: D, ro: true, text: v.name }], { ro: true, muted: !!E.vmute });
@@ -334,7 +334,7 @@ window.Editor = (() => {
     video.pause(); video.currentTime = c.at; draw();
   }
   async function fixWord(w) {  // a caption fix: the word changes in the timing file, and a note asks Claude to redo the video
-    const nw = prompt(I18N.t('Corrigir a palavra da legenda:'), w.w)?.trim();
+    const nw = (await ask(I18N.t('Corrigir a palavra da legenda'), { yes: I18N.t('Salvar'), value: w.w }))?.trim();
     if (!nw || nw === w.w) return;
     const r = await post('/api/word', { ch: E.ch, slug: E.slug, video: E.tl.video.name, path: E.tl.video.path, t0: w.t0, frame: frameAt(w.t0), old: w.w, w: nw });
     if (!r.ok) return msg('A correção não salvou.');
@@ -404,9 +404,14 @@ window.Editor = (() => {
   ro.observe(q('#editor')); ro.observe(q('#ed-frame'));  // the frame resizes with the side panel
 
   // ---------- checks: ffmpeg's (black, frozen, silent, loudness), the engine's own, and pace rules from the lanes ----------
-  const LONG_SHOT = 4, FAST = 3.8, HOOK = 3;  // seconds a shot may hold, words per second, seconds before the first cut
-  const pace = () => { const L = E.tl?.lanes || {}; return (L.beats || []).map(b => ({ ...b, wps: beatWords(L, b).length / Math.max(0.3, b.t1 - b.t0) })); };
-  const KIND = { black: 'Tela preta', freeze: 'Imagem parada', silence: 'Silêncio', loud: 'Volume', hook: 'Gancho', fast: 'Fala rápida', long: 'Cena longa', flash: 'Clarão rápido' };
+  // Only what a viewer would notice. A long shot is not a fault (a frozen picture is: ffmpeg finds it).
+  const FAST = 4.5, PACE = 2;  // words per second, heard over PACE s on each side: a beat may be one word long
+  // ponytail: sidecars of older Take Studio engines carry these by the dozen (a sign's centre off screen); drop once none is left
+  const NOISE = /^(Legenda com leitura rápida|.* (fora da área segura|na faixa de legenda))$/;
+  const pace = () => { const L = E.tl?.lanes || {}; return (L.beats || []).map(b => {
+    const m = (b.t0 + b.t1) / 2, a = Math.max(0, m - PACE), z = Math.min(Math.max(dur(), b.t1), m + PACE);
+    return { ...b, wps: (L.words || []).filter(w => w.t0 >= a && w.t0 < z).length / Math.max(1, z - a) }; }); };
+  const KIND = { black: 'Tela preta', freeze: 'Imagem parada', silence: 'Silêncio', loud: 'Volume', flash: 'Clarão rápido' };
   const tf = (tpl, ...a) => { let i = 0; return I18N.t(tpl.replace(/\{\}/g, () => a[i++])); };  // fill, then translate the whole line
   function checks() {
     const L = E.tl?.lanes || {}, out = [], s = n => n.toFixed(1);
@@ -415,12 +420,16 @@ window.Editor = (() => {
     const lu = E.iss?.lufs, pk = E.iss?.peak;
     if (lu != null && (lu > -9 || lu < -18)) out.push({ t: 0, t1: 0, kind: 'loud', text: tf('Volume {} LUFS: o YouTube pede perto de -14', s(lu)) });
     if (pk != null && pk > -0.5) out.push({ t: 0, t1: 0, kind: 'loud', text: tf('Pico de {} dBFS: pode distorcer', s(pk)) });
-    for (const c of L.checks || []) out.push({ t: c.t, t1: c.t1 ?? c.t, kind: c.kind, text: c.text || c.kind, engine: true });
-    const s0 = (L.shots || [])[0], w0 = (L.words || [])[0];
-    if (s0 && s0.t1 - s0.t0 > HOOK) out.push({ t: 0, t1: s0.t1, kind: 'hook', text: tf('Primeira cena dura {} s: um corte antes de 3 s prende mais', s(s0.t1 - s0.t0)) });
+    for (const c of L.checks || []) if (!NOISE.test(c.text)) out.push({ t: c.t, t1: c.t1 ?? c.t, kind: c.kind, text: c.text || c.kind, engine: true });
+    const w0 = (L.words || [])[0];
     if (w0 && w0.t0 > 0.6) out.push({ t: 0, t1: w0.t0, kind: 'hook', text: tf('A fala começa só em {} s', s(w0.t0)) });
-    for (const b of pace()) if (b.wps > FAST) out.push({ t: b.t0, t1: b.t1, kind: 'fast', text: tf('Beat {}: {} palavras por segundo', b.n, s(b.wps)) });
-    for (const sh of L.shots || []) if (sh.t1 - sh.t0 > LONG_SHOT) out.push({ t: sh.t0, t1: sh.t1, kind: 'long', text: tf('Cena {} parada por {} s', sh.id, s(sh.t1 - sh.t0)) });
+    let run = null;  // neighbouring fast beats are one rush, named by its worst beat
+    for (const b of pace()) {
+      if (b.wps <= FAST) { run = null; continue; }
+      if (!run) out.push(run = { t: b.t0, kind: 'fast', wps: 0 });
+      run.t1 = b.t1;
+      if (b.wps > run.wps) { run.wps = b.wps; run.text = tf('Beat {}: {} palavras por segundo', b.n, s(b.wps)); }
+    }
     return out.sort((a, b) => a.t - b.t);
   }
 
@@ -688,7 +697,7 @@ window.Editor = (() => {
     const form = q('#ed-form'), list = q('#ed-notes'), ed = E.editing;
     const open = E.notes.filter(n => n.status === 'aberta').length;
     q('#ed-nc').textContent = E.notes.length;
-    q('#ed-send').innerHTML = E.pending ? 'Salvando fotos…' : `Mandar ao Claude <span class="count">${open}</span>`; q('#ed-send').disabled = !open || E.pending > 0;  // all open notes, whatever the filter
+    q('#ed-send').innerHTML = E.pending ? 'Salvando fotos…' : `Enviar notas <span class="count">${open}</span>`; q('#ed-send').disabled = !open || E.pending > 0;  // all open notes, whatever the filter
     const why = q('#ed-send-why');  // a grey button says why it is grey
     why.textContent = open || E.pending ? '' : E.notes.length ? 'Nenhuma nota aberta. As outras já foram enviadas ou resolvidas.'
       : E.still ? 'Nenhuma nota aberta. Clique no quadro para criar a primeira.' : 'Nenhuma nota aberta. Clique no vídeo para criar a primeira.';
@@ -846,7 +855,14 @@ window.Editor = (() => {
     for (;;) {  // every command runs in the background: wait for it, then open what it made
       await new Promise(res => setTimeout(res, cmd === 'frame' ? 1500 : 3000));
       const s = await (await fetch(`/api/engine_cmd?ch=${ch}`)).json().catch(() => ({}));
-      if (s.code == null && s.cmd) continue;
+      if (s.cmd && (s.cmd !== cmd || s.slug !== slug)) return null;
+      if (s.code == null && s.cmd) {
+        if (s.render && E.ch === ch && E.slug === slug) {
+          const live = STAT[ch]?.[slug]?.render;
+          msg(renderText({...s.render, eta: live?.mode === cmd ? live.eta : null}));
+        }
+        continue;
+      }
       if (!s.cmd) { q('#ed-msg').textContent = I18N.t('O app reiniciou e o comando parou. Rode de novo.'); return null; }
       if (s.code) { msg(''); q('#ed-msg').textContent = tf('O engine falhou: {}', (s.tail || '').trim().split('\n').pop()); }  // stays: renders are long, the user may be away
       else if (E.ch === ch && E.slug === slug && cmd !== 'frame') { msg('Pronto: versão nova do engine.'); show(ch, slug, null, true); }

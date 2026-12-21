@@ -1,0 +1,42 @@
+{
+  "1": {
+    "preset": "comic", "setting": "day",
+    "hero": {"x": 300, "badge": true, "keys": [
+      {"at": 0, "mood": "sneaky", "pose": "think", "look": [0.9, 0.1]},
+      {"at": "32%", "mood": "proud", "pose": "present", "look": [0.5, 0]},
+      {"at": "76%", "mood": "happy", "pose": "cheer", "look": [0, -0.2]}]},
+    "props": [
+      {"kind": "table", "x": 705},
+      {"kind": "cookie", "x": 705, "y": 886, "shine": true},
+      {"kind": "cage", "x": 705, "y": 690, "w": 240, "h": 260, "rope": true, "enter": "lower"}],
+    "balloons": [{"text": "FOOLPROOF!", "at": "42%", "x": 320, "y": 370}]
+  },
+  "2": {
+    "preset": "comic", "setting": "night", "zoom": [1, 1.06],
+    "hero": {"x": 300, "badge": true, "keys": [
+      {"at": 0, "mood": "stern", "pose": "hips", "look": [-0.4, 0]},
+      {"at": "22%", "mood": "stern", "pose": "hips", "look": [0.7, 0]},
+      {"at": "48%", "mood": "hungry", "pose": "belly", "look": [0.8, 0.5]},
+      {"at": "78%", "mood": "hungry", "pose": "reach", "look": [1, 0.2]}]},
+    "props": [
+      {"kind": "clock", "x": 172, "y": 372, "hours": [9, 15]},
+      {"kind": "table", "x": 705},
+      {"kind": "cookie", "x": 705, "y": 886, "shine": true},
+      {"kind": "cage", "x": 705, "y": 690, "w": 240, "h": 260, "rope": true}],
+    "sfx": [{"text": "GRRROWL", "at": "52%", "x": 350, "y": 1030, "size": 104, "rot": -4, "anim": "wave", "color": "#c8ff4d", "color2": "#2fd67b"}],
+    "balloons": [{"text": "ONE BITE?", "kind": "thought", "at": "70%", "x": 450, "y": 350}]
+  },
+  "3": {
+    "preset": "comic", "setting": "burst", "zoom": [1, 1.03],
+    "focus": {"at": 0, "until": "44%"},
+    "hero": {"x": 478, "size": 0.92, "badge": true, "keys": [
+      {"at": 0, "mood": "shock", "pose": "shrug", "look": [0, -0.3]},
+      {"at": "50%", "mood": "sheepish", "pose": "shrug", "look": [-0.5, 0]},
+      {"at": "76%", "mood": "sheepish", "pose": "present", "look": [0.7, 0.1]}]},
+    "props": [
+      {"kind": "cookie", "hold": "R", "bites": 2, "size": 0.8},
+      {"kind": "cage", "x": 478, "y": 1085, "w": 660, "h": 640, "enter": "drop"}],
+    "sfx": [{"text": "SNAP!", "at": 0.12, "until": "48%", "x": 478, "y": 385, "size": 160, "burst": "#ffffff"}],
+    "balloons": [{"text": "...OOPS.", "at": "54%", "x": 600, "y": 350}]
+  }
+}

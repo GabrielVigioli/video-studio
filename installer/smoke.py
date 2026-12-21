@@ -25,11 +25,15 @@ print("BOOT_OK", "setup ok" if s["ok"] else "setup page opens: " + ", ".join(t["
 
 def main():
     files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    # Keep local pre-release UI files and tests in scope before they are committed.
+    pending = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "--", "ui/", ":(top,glob)test_*.py"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    files.extend(pending)
     with tempfile.TemporaryDirectory(prefix="ss_smoke_") as tmp:
         app_dir, home = os.path.join(tmp, "app"), os.path.join(tmp, "home")
         for d in ("Local", "Roaming"): os.makedirs(os.path.join(home, "AppData", d))  # a real profile has these: Edge (Starter 3D) will not start without them
         for f in files:
-            if f in SKIP or f.startswith(("videos/", "docs/")): continue
+            if f in SKIP or f.startswith(("videos/", "docs/", "commerce/", "site/")): continue
             os.makedirs(os.path.dirname(os.path.join(app_dir, f)), exist_ok=True)
             shutil.copy2(os.path.join(ROOT, f), os.path.join(app_dir, f))
         env = {**os.environ, "USERPROFILE": home, "HOME": home, "SS_PORT": "0", "PYTHONDONTWRITEBYTECODE": "1"}

@@ -66,8 +66,8 @@ def test_language():
 
 def test_hint():
     h = lambda plat, p: calls(plat, system.install_hint, p)[1]
-    assert h("win32", "ffmpeg") == "winget install -e --id Gyan.FFmpeg"
-    assert h("win32", "blender") == "winget install -e --id BlenderFoundation.Blender"
+    assert h("win32", "ffmpeg") == "winget install -e --id Gyan.FFmpeg --source winget"
+    assert h("win32", "blender") == "winget install -e --id BlenderFoundation.Blender --source winget"
     assert h("win32", "nope") == ""
     assert h("darwin", "ffmpeg") == "brew install ffmpeg" and h("linux", "ffmpeg") == "sudo apt install ffmpeg"
     assert h("darwin", "ffprobe") == "brew install ffmpeg" and h("linux", "node") == "sudo apt install nodejs"

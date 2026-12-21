@@ -64,7 +64,7 @@ function anPoll(ch, vid) {
 // one video's "Nova análise": fresh numbers, then a new chat in that video's own conversation
 async function anAskV(ch, vid) {
   const r = await post('/api/an/video', { ch, v: vid }).catch(() => null), j = r && await r.json().catch(() => ({}));
-  if (!r?.ok) return alert(I18N.t(`Não pediu a análise: ${j?.error || 'sem resposta do app'}.`));
+  if (!r?.ok) return tell(I18N.t(`Não pediu a análise: ${j?.error || 'sem resposta do app'}.`));
   const k = `${ch}:${vid}`;
   AV[k] = { ...(AV[k] || {}), job: j }; anUi(k).old = ''; vid.split('.').forEach(i => delete AN_VID[`${ch}:${i}`]);
   if (cs()?.ep === avEp(vid)) renderPage(true);
@@ -89,7 +89,7 @@ const AN_SCOPES = [['', 'Todos os vídeos'], ['d30', 'Últimos 30 dias'], ['d90'
 const anScope = ch => store.get('ss.anscope.' + ch, '');
 async function anFetch(ch, analyze) {
   const r = await post('/api/yt/report', { ch, analyze, scope: analyze ? anScope(ch) : '' }).catch(() => null), j = r && await r.json().catch(() => ({}));
-  if (!r?.ok) return alert(I18N.t(`Não buscou os números: ${j?.error || 'sem resposta do app'}.`));
+  if (!r?.ok) return tell(I18N.t(`Não buscou os números: ${j?.error || 'sem resposta do app'}.`));
   AN[ch] = { ...(AN[ch] || {}), job: j };
   if (analyze) anUi(ch).old = '';
   for (const k in AN_VID) if (k.startsWith(ch + ':')) delete AN_VID[k];
@@ -724,7 +724,7 @@ $('#page').addEventListener('click', e => {
     const n = x.dataset.anDel;
     return post('/api/yt/analysis_delete', { ch, n, v: vid }).then(r => r.ok ? r.json() : Promise.reject()).then(async () => {
       delete AN_OLD[`${ok}:${n}`]; uo.old = ''; await (vid ? avLoad(ch, vid) : anLoad(ch)); renderPage(true);
-    }, () => alert(I18N.t('Não consegui apagar a análise.')));
+    }, () => tell(I18N.t('Não consegui apagar a análise.')));
   }
   else if ((x = b('[data-an-open]'))) return anOpenV(ch, x.dataset.anOpen);
   else if ((x = b('[data-an-ep]'))) { const [c, s] = x.dataset.anEp.split(':'); return openEpisode(s, c); }
@@ -796,7 +796,7 @@ window.ovAllPaint = async () => {
   el.innerHTML = j.length ? `${j.length > 1 ? `<header class="ovall-head"><div><h2>Todos os canais</h2><p>últimos 28 dias</p></div><div class="an-tiles ovall-tot">${anTile('Views', sum(r => anSum(r, 'views')), sumB(r => anSum(r, 'views')))}
       ${anTile('Inscritos líquidos', sum(anNet), sumB(anNet))}${rv.length ? anTile('Receita estimada', tot, rp, { fmt: anUsd }) : ''}</div></header>` : ''}
     <p class="ovall-help" title="Dos números salvos de cada canal (Analytics › Atualizar números). ▲▼: últimos 28 dias contra os 28 anteriores. Receita: reconecte o YouTube do canal uma vez para o app poder ler.">Números somados de todos os canais conectados ao YouTube.</p><div class="ovall-grid">${j.map(ovCard).join('')}</div>`
-    : '<div class="ov-empty"><h2>Canais</h2><p>Nenhum canal com números ainda. Conecte o YouTube de um canal e clique em Atualizar números na aba Analytics.</p></div>';
+    : '<div class="ov-empty"><h2>Canais</h2><p>Nenhum canal com números ainda. Conecte o YouTube de um canal e clique em Atualizar números na aba Analytics.</p>' + openChannel() + '</div>';
 };
 function ovCard(o) {
   const dl = o.daily || [], a = dl.slice(-28), b = dl.slice(-56, -28), pb = f => b.length && b.length === a.length ? f(b) : null;

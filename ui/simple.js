@@ -19,6 +19,8 @@ window.Simple = (() => {
   const TYPE = { text: 'Texto', image: 'Foto', video: 'Vídeo', audio: 'Som', scene: 'Animação' };
   const FIELD = { text: 'Texto', sub: 'Texto menor', was: 'Preço antigo', now: 'Preço novo' };
   const IC = {
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+    library: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M17 5h4M17 9h4M18 13h3"/>',
     back: '<path d="M15 18l-6-6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', play: '<path d="M8 5.5v13l10.5-6.5z"/>',
     pause: '<path d="M8 5v14M16 5v14"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>', music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
@@ -29,9 +31,31 @@ window.Simple = (() => {
     eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.5 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.4-1"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   };
   const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+  const kindPaths = {
+    promo: 'M3 4h9l9 9-8 8-10-10z M7.5 8h.01',
+    produto: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M8 4.5l9 5',
+    bastidores: 'M3 9h18v11H3z M3 9L2 5l18-3 1 4z M7 4l3 4m4-5 3 4',
+    dica: 'M9 18h6m-5 3h4M8 15c0-3-3-3-3-7a7 7 0 1 1 14 0c0 4-3 4-3 7z',
+    evento: 'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-12 5 3 3 5-5',
+    depoimento: 'M4 6h6v6l-4 6H3l3-6H4zM15 6h6v6l-4 6h-3l3-6h-2z',
+    aula: 'M2 9l10-5 10 5-10 5zM6 11v6q6 4 12 0v-6m4-2v8',
+    institucional: 'M3 21h18M5 21V4h10v17m0-11h5v11M9 9h2m-2 4h2m-2 4h2',
+    livre: 'M4 20l1-5L17 3l4 4L9 19z M14 6l4 4'
+  };
+  const kindIcon = id => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${kindPaths[id] || kindPaths.livre}"/></svg>`;
   const q = s => $('#simple').querySelector(s);
   const enc = encodeURIComponent;
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  // the brand's own AI in the copy: written for Claude and translated as such, then the name is swapped for another assistant's
+  const AI = { claude: 'Claude', codex: 'ChatGPT · Codex', gemini_cli: 'Gemini CLI' };  // the Nova marca choices
+  const aiName = () => (brand?.id && window.studioAssistant?.(brand.id)) || 'Claude';
+  const aiText = (s, name = aiName()) => name === 'Claude' ? s : I18N.t(s).replace(/Claude/g, () => name);
+  const aiEl = (s, tag = 'span') => `<${tag} data-assist="${esc(s)}">${esc(aiText(s))}</${tag}>`;
+  const aiTitle = s => `data-assist-title="${esc(s)}" title="${esc(aiText(s))}"`;
+  window.addEventListener('studio-provider', () => {  // the AI was loaded or changed: only the names, so an edit in progress stays
+    document.querySelectorAll('#simple [data-assist]').forEach(el => { el.textContent = aiText(el.dataset.assist); });
+    document.querySelectorAll('#simple [data-assist-title]').forEach(el => { el.title = aiText(el.dataset.assistTitle); });
+  });
 
   let META = { formats: {} }, brand = null, V = null, sel = null, guides = false, playing = false, total = 0;
   let editT = 0, pending = {}, pendingFor = '', reqN = 0, reloadT = 0, preview = null, previewUrl = '';
@@ -49,8 +73,8 @@ window.Simple = (() => {
     if (!r.ok) throw new Error(j.error || 'O app não respondeu. Tente de novo.');
     return j;
   }
-  async function upload(file, { slug, role } = {}) {
-    const qs = `ch=${enc(brand.id)}&name=${enc(file.name)}${slug ? '&slug=' + enc(slug) : ''}${role ? '&role=' + role : ''}`;
+  async function upload(file, { slug, role, ch = brand.id } = {}) {  // ch: given when the owner may change brand meanwhile
+    const qs = `ch=${enc(ch)}&name=${enc(file.name)}${slug ? '&slug=' + enc(slug) : ''}${role ? '&role=' + role : ''}`;
     const r = await fetch('/api/brand/upload?' + qs, { method: 'POST', body: file }), j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${file.name}: ${j.error || 'não enviou.'}`);
     return j;
@@ -74,6 +98,7 @@ window.Simple = (() => {
 
   // ---------- entering and leaving ----------
   async function show(c) {
+    const n = ++openN;
     brand = { id: c.id };
     document.body.classList.add('simple-on');
     for (const v of ['#studio', '#episodes', '#editor', '#crumbs', '#new-ep']) $(v).hidden = true;
@@ -81,12 +106,14 @@ window.Simple = (() => {
     $('#simple').hidden = false;
     $('#simple').innerHTML = '<p class="none loading">Carregando…</p>';
     await guard(load)();
-    if (!brand.kit || cur !== c.id) return;  // the user went to another channel while this loaded
+    if (!brand?.kit || cur !== c.id || n !== openN) return;  // the user went to another channel or page while this loaded
     const slug = store.get('ss.ep.' + c.id, '');
     if (slug && brand.videos.some(v => v.slug === slug)) open(slug); else home();
   }
   function hide() {
+    ++openN;  // even when hidden: a page still loading must not open over the one the user went to
     if ($('#simple').hidden) return;
+    q('.sm-newb')?.dispatchEvent(new Event('dispose'));
     $('#simple').hidden = true; $('#simple').innerHTML = '';
     document.body.classList.remove('simple-on');
     flushNow(); V = null; stopPreview();
@@ -103,42 +130,66 @@ window.Simple = (() => {
       <span class="sm-bands" aria-hidden="true">${k.colors.map(c => `<i style="background:${c}"></i>`).join('')}</span></div>`;
   }
   function tile(v) {
-    return `<button class="sm-tile" data-open="${esc(v.slug)}">
-      <span class="sm-thumb" style="aspect-ratio:${ratio(v.format)}">${v.thumb ? `<img src="${esc(v.thumb)}" alt="" loading="lazy">` : ''}
+    return `<button class="sm-tile" data-open="${esc(v.slug)}" data-state="${v.state}">
+      <span class="sm-thumb" style="aspect-ratio:${ratio(v.format)}">${v.thumb ? `<img src="${esc(v.thumb)}" alt="" loading="lazy">` :
+        `<span class="sm-cover" aria-hidden="true">${kindIcon(v.kind)}<b class="no-i18n">${esc(kit().name)}</b></span>`}
         <span class="sm-chip ${v.state}">${STATE[v.state]}</span></span>
       <strong>${esc(v.topic)}</strong><span class="sm-meta">${[KIND[v.kind]?.[0], FMT[v.format]].filter(Boolean).map(x => `<span>${x}</span>`).join(', ')}</span></button>`;
   }
   function home() {
+    ++openN;
     flushNow(); V = null; stopPreview();
     store.set('ss.ep.' + brand.id, '_marca');  // the brand page has its own chat: change the brand by talking to Claude
     showConv(); chatShown(true);
     const vids = brand.videos;
-    $('#simple').innerHTML = `<div class="sm-home">
+    $('#simple').scrollTop = 0;
+    $('#simple').innerHTML = `<div class="sm-home" style="--b1:${esc(kit().colors[0])};--b2:${esc(kit().colors[1])};--b3:${esc(kit().colors[2])}">
       <header class="sm-top">${sign(kit(), brand.logo)}
         <div class="sm-acts"><button class="ghost" data-act="settings">${ic('gear')}Ajustes</button>
-          <button data-act="kit">Editar marca</button>
+          <button class="ghost" data-act="chat" aria-pressed="${!document.body.classList.contains('chat-off')}" aria-controls="chat">${ic('note')}${aiEl('Claude')}</button>
           <button class="primary large" data-act="new">${ic('plus')}Novo vídeo</button></div></header>
       <div class="sm-cols"><div class="sm-main">
         <section aria-label="Seus vídeos">
-        ${vids.length ? `<h2 class="sec-h">Seus vídeos <span class="tabn">${vids.length}</span></h2><div class="sm-grid">${vids.map(tile).join('')}</div>`
-          : `<button class="sm-first" data-act="new"><span class="sm-first-ph" aria-hidden="true">${ic('plus')}</span>
-              <strong>Faça o primeiro vídeo da ${esc(kit().name)}</strong>
-              <span>Conte a ideia em uma frase e escolha as fotos. O Claude monta o vídeo e você ajusta o que quiser.</span></button>`}
+        ${vids.length ? `<div class="sm-library"><h2 class="sec-h">Seus vídeos <span class="count" aria-live="polite">${vids.length}</span></h2>
+            <input type="search" placeholder="Buscar vídeos" aria-label="Buscar vídeos">
+            <select aria-label="Filtrar por etapa"><option value="">Todas as etapas</option>
+              ${Object.entries(STATE).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></div>
+          <div class="sm-grid">${vids.map(tile).join('')}</div>
+          <p class="sm-no-match" hidden>Nenhum vídeo encontrado. <button class="link" data-clear>Limpar filtros</button></p>`
+          : `<h2 class="sec-h">Crie seu primeiro vídeo</h2>
+             <p class="sm-hint">Escolha um tipo de vídeo e conte a ideia em uma frase. Você pode usar as fotos da marca.</p>`}
         </section>
-        <section aria-label="Começar um vídeo"><h2 class="sec-h">Começar um vídeo</h2>
-          <div class="sm-starts">${['promo', 'produto', 'bastidores', 'dica', 'evento', 'depoimento', 'institucional', 'livre'].map(id =>
-            `<button class="sm-start" data-new="${id}"><strong>${KIND[id][0]}</strong><small>${KIND[id][1]}</small></button>`).join('')}</div></section>
+        <section aria-label="Começar um vídeo">${vids.length ? '<h2 class="sec-h">Começar um vídeo</h2>' : ''}
+          <div class="sm-starts">${META.kinds.map(id =>
+            `<button class="sm-start" data-new="${id}">${kindIcon(id)}<strong>${KIND[id][0]}</strong><small>${KIND[id][1]}</small></button>`).join('')}</div></section>
       </div>${aside()}</div></div>`;
+    if (vids.length) {
+      const search = q('.sm-library input'), state = q('.sm-library select'), tiles = [...q('.sm-grid').children];
+      const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const filter = () => {
+        const term = norm(search.value.trim());
+        let count = 0;
+        for (const t of tiles) {
+          t.hidden = !!(state.value && t.dataset.state !== state.value) || !norm(t.textContent).includes(term);
+          if (!t.hidden) count++;
+        }
+        q('.sm-library .count').textContent = count;
+        q('.sm-no-match').hidden = !!count;
+      };
+      search.oninput = state.onchange = filter;
+      q('[data-clear]').onclick = () => { search.value = state.value = ''; filter(); search.focus(); };
+    }
   }
   function aside() {  // the brand at a glance: what every video starts from
     const k = kit(), pics = brand.media.filter(m => m.kind !== 'audio');
     const row = (l, v) => v ? `<div><dt>${l}</dt><dd>${esc(v)}</dd></div>` : '';
     return `<aside class="sm-aside" aria-label="Sua marca">
-      <section class="sm-panel"><div class="sm-panel-h"><h2 class="sec-h">Sua marca</h2><button class="ghost" data-act="kit">Editar</button></div>
+      <section class="sm-panel"><div class="sm-panel-h"><h2 class="sec-h">Sua marca</h2><button class="small" data-act="kit">${ic('pen')}Editar marca</button></div>
         <div class="sm-swatches">${k.colors.map(c => `<span style="background:${esc(c)}" title="${esc(c)}"></span>`).join('')}</div>
         <p class="sm-font" style="font-family:${esc(fontOf(k))}">${esc(k.font || 'Montserrat')}</p>
         <dl class="sm-facts">${row('Instagram', k.handle)}${row('WhatsApp', k.whatsapp)}${row('Faz', k.about)}${row('Jeito de falar', k.tone)}</dl></section>
-      <section class="sm-panel"><div class="sm-panel-h"><h2 class="sec-h">Fotos e vídeos <span class="tabn">${pics.length}</span></h2></div>
+      <section class="sm-panel"><div class="sm-panel-h"><h2 class="sec-h">Fotos e vídeos <span class="tabn">${pics.length}</span></h2>
+          ${pics.length ? `<button class="small" data-act="library" title="Marcar personagens e cenários para usar de novo">${ic('library')}Biblioteca</button>` : ''}</div>
         <div class="sm-strip">${pics.slice(0, 8).map(m => m.kind === 'image' ? `<img src="${esc(m.url)}" alt="${esc(m.name)}" loading="lazy">`
           : `<video src="${esc(m.url)}" preload="metadata" muted></video>`).join('')}
           <label class="sm-add">${ic('up')}<span>Adicionar</span><input type="file" accept="image/*,video/*" multiple hidden data-up="home"></label></div>
@@ -147,7 +198,9 @@ window.Simple = (() => {
 
   // ---------- new video ----------
   function newVideo(kind) {
+    ++openN;  // a home or video still loading must not replace this form
     chatShown(false);
+    $('#simple').scrollTop = 0;
     const k = kit(), media = brand.media.filter(m => m.kind !== 'audio');
     $('#simple').innerHTML = `<div class="sm-new">
       <form class="sm-form" novalidate>
@@ -167,7 +220,7 @@ window.Simple = (() => {
           <fieldset class="sm-field"><legend>Duração</legend><div class="sm-pills">
             ${META.lengths.map((s, i) => `<label class="sm-pill"><input type="radio" name="length" value="${s}" ${i ? '' : 'checked'}><span>${LEN(s)}</span></label>`).join('')}
             <label class="sm-pill sm-other"><input type="radio" name="length" value="other"><span>Outra
-              <input type="number" name="mins" min="0.1" max="60" step="0.5" value="20" aria-label="Duração em minutos"> min</span></label></div></fieldset>
+              <input type="number" name="mins" min="0.08333" max="60" step="any" value="1" aria-label="Duração em minutos"> min</span></label></div></fieldset>
         </div>
         <fieldset class="sm-field"><legend>Fotos e vídeos <small>${media.length ? 'Toque para escolher' : 'Envie as fotos que o vídeo vai mostrar'}</small></legend>
           <div class="sm-media">${mediaGrid(new Set())}</div></fieldset>
@@ -177,7 +230,7 @@ window.Simple = (() => {
         </div></div>
         <p class="sm-err" role="alert"></p>
         <div class="sm-go"><button class="primary large" type="submit">Criar vídeo</button>
-          <span class="sm-hint">O Claude monta o vídeo em alguns minutos. Você acompanha e ajusta depois.</span></div>
+          <span class="sm-hint">${aiEl('O Claude monta o vídeo em alguns minutos. Você acompanha e ajusta depois.')}</span></div>
       </form>
       <aside class="sm-preview" aria-label="Prévia do começo do vídeo">
         <div class="sm-phone" style="--b1:${k.colors[0]};--b2:${k.colors[1] || '#1b1510'};--b3:${k.colors[2] || '#fff'}">
@@ -185,42 +238,67 @@ window.Simple = (() => {
             <span class="sm-ph-brand">${brand.logo ? `<img src="${esc(brand.logo)}" alt="">` : ''}${esc(k.handle || k.name)}</span></div></div>
         <p class="sm-hint">Prévia do começo, nas cores da marca</p></aside></div>`;
     const f = q('.sm-form');
-    f.oninput = () => phone(f);
+    f.oninput = e => {
+      if (e.target.name === 'mins') f.querySelector('[value="other"]').checked = true;
+      phone(f);
+    };
+    phone(f);
     f.onsubmit = guard(async e => {
       e.preventDefault();
       const d = new FormData(f), topic = String(d.get('topic') || '').trim();
       if (topic.length < 3) { q('.sm-err').textContent = 'Conte em poucas palavras sobre o que é o vídeo.'; return f.elements.topic.focus(); }
+      const seconds = d.get('length') === 'other' ? Math.round(60 * Number(d.get('mins'))) : Number(d.get('length'));
+      if (!Number.isFinite(seconds) || seconds < 5 || seconds > 3600) {
+        q('.sm-err').textContent = 'Escolha uma duração entre 5 segundos e 60 minutos.';
+        return f.elements.mins.focus();
+      }
       const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Criando…';
       try {
         const j = await call('/api/video_new', { ch: brand.id, brief: { topic, kind: d.get('kind'), format: d.get('format'),
-          length: d.get('length') === 'other' ? Math.round(60 * (+d.get('mins') || 1)) : +d.get('length'), captions: !!d.get('captions'), voice: !!d.get('voice'), media: d.getAll('media') } });
-        await load(); open(j.slug); chatOff(false);
-      } catch (err) { q('.sm-err').textContent = err.message; btn.disabled = false; btn.textContent = 'Criar vídeo'; }
+          length: seconds, captions: !!d.get('captions'), voice: !!d.get('voice'), media: d.getAll('media') } });
+        await load();
+        if (!f.isConnected) return;
+        chatOff(matchMedia('(max-width: 700px)').matches, true);
+        open(j.slug);
+      } catch (err) { f.querySelector('.sm-err').textContent = err.message; btn.disabled = false; btn.textContent = 'Criar vídeo'; }
     });
     f.elements.topic.focus();
   }
+  // the brand's photos and videos to tick, the library first; without any mark it is one plain grid
+  function picks(on = new Set()) {
+    const ms = brand.media.filter(m => m.kind !== 'audio'), marked = ms.some(m => m.tag);
+    return [['personagem', 'Personagens'], ['cenario', 'Cenários'], ['', 'Outras fotos e vídeos']].map(([tag, title]) => {
+      const group = ms.filter(m => (m.tag || '') === tag);
+      return (marked && group.length ? `<h3 class="sm-lib-h">${title}</h3>` : '') + group.map(m => `<label class="sm-pick"><input type="checkbox" name="media" value="${esc(m.rel)}" aria-label="${esc(m.name)}" ${on.has(m.rel) ? 'checked' : ''}>
+        ${m.kind === 'image' ? `<img src="${esc(m.url)}" alt="${esc(m.name)}" loading="lazy">` : `<video src="${esc(m.url)}" preload="metadata" muted></video>`}</label>`).join('');
+    }).join('');
+  }
   function mediaGrid(on) {
-    return brand.media.filter(m => m.kind !== 'audio').map(m => `<label class="sm-pick"><input type="checkbox" name="media" value="${esc(m.rel)}" ${on.has(m.rel) ? 'checked' : ''}>
-        ${m.kind === 'image' ? `<img src="${esc(m.url)}" alt="${esc(m.name)}" loading="lazy">` : `<video src="${esc(m.url)}" preload="metadata" muted></video>`}</label>`).join('')
-      + `<label class="sm-add">${ic('up')}<span>Adicionar</span><input type="file" accept="image/*,video/*" multiple hidden data-up="kit"></label>`;
+    return picks(on) + `<label class="sm-add">${ic('up')}<span>Adicionar</span><input type="file" accept="image/*,video/*" multiple hidden data-up="kit"></label>`;
   }
   function phone(f) {
     const d = new FormData(f), first = f.querySelector('.sm-pick input:checked')?.parentElement.querySelector('img');
     q('.sm-phone').style.aspectRatio = ratio(d.get('format'));
+    q('.sm-phone').classList.toggle('landscape', d.get('format') === 'youtube');
     q('.sm-hook').textContent = String(d.get('topic') || '').trim() || 'Sua ideia aparece aqui';
     const img = q('.sm-screen > img');
     img.hidden = !first; if (first && img.src !== first.src) img.src = first.src;
   }
   const upHome = guard(async input => {
-    const files = [...input.files]; input.value = '';
-    try { for (const f of files) await upload(f); } finally { await load(); if (!V && $('#simple .sm-home')) home(); }  // the owner may have opened a video meanwhile
+    const files = [...input.files], ch = brand.id; input.value = '';
+    try { for (const f of files) await upload(f, { ch }); } finally { await load(); if (!V && $('#simple .sm-home')) home(); }  // the owner may have opened a video meanwhile
     say(files.length > 1 ? `${files.length} arquivos enviados` : 'Arquivo enviado');
   });
   const upKit = guard(async input => {
-    const files = [...input.files]; input.value = '';
-    const on = new Set([...$('#simple').querySelectorAll('.sm-pick input:checked')].map(x => x.value));
-    try { for (const f of files) { const j = await upload(f); on.add(j.rel); } }
-    finally { await load(); if (q('.sm-media')) { q('.sm-media').innerHTML = mediaGrid(on); phone(q('.sm-form')); } }
+    const files = [...input.files], ch = brand.id, form = input.closest('.sm-form'), added = []; input.value = '';
+    try { for (const f of files) { const j = await upload(f, { ch }); added.push(j.rel); } }
+    finally {
+      await load();
+      if (form.isConnected) {  // what is ticked now, not when the upload began: the owner may have picked more meanwhile
+        const on = new Set([...[...form.querySelectorAll('.sm-pick input:checked')].map(x => x.value), ...added]);
+        form.querySelector('.sm-media').innerHTML = mediaGrid(on); phone(form);
+      }
+    }
     say(files.length > 1 ? `${files.length} arquivos enviados` : 'Arquivo enviado');
   });
 
@@ -244,17 +322,20 @@ window.Simple = (() => {
     if (!j) return home();
     V = j; V.slug = slug; sel = null; playing = false; now = 0; binQ = ''; infos.clear(); durs.clear();
     const v = brand.videos.find(x => x.slug === slug) || {};
+    $('#simple').scrollTop = 0;
     $('#simple').innerHTML = `<div class="sm-ed">
       <header class="sm-bar">
         <button class="ghost" data-act="home">${ic('back')}Vídeos</button>
         <h1 class="sm-title" title="${esc(v.topic || slug)}">${esc(v.topic || slug)}</h1><span class="spacer"></span>
         <button class="ghost icon" data-act="undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${ic('undo')}</button>
         <button class="ghost icon" data-act="redo" title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">${ic('redo')}</button>
-        <button class="ghost" data-act="chat" aria-pressed="${!document.body.classList.contains('chat-off')}" title="Mostrar ou esconder a conversa com o Claude">Claude</button>
+        <button class="ghost" data-act="chat" aria-pressed="${!document.body.classList.contains('chat-off')}" ${aiTitle('Mostrar ou esconder a conversa com o Claude')}>${aiEl('Claude')}</button>
+        <button class="ghost" data-act="variation" title="Copiar este vídeo com outra oferta ou outro tema">${ic('copy')}Criar variação</button>
         <button class="primary" data-act="export">Exportar</button></header>
       <div class="sm-work">
         <aside class="sm-bin" aria-label="Mídia do vídeo">
           <div class="sm-bin-h"><h2>Mídia</h2><span class="spacer"></span>
+            <button class="ghost icon small" data-act="library-use" title="Usar personagens, cenários e fotos da marca" aria-label="Usar personagens, cenários e fotos da marca">${ic('library')}</button>
             <button class="ghost icon small" data-act="music" title="Escolher música" aria-label="Escolher música">${ic('music')}</button>
             <label class="sm-up" title="Enviar fotos, vídeos ou sons">${ic('up')}<span>Adicionar</span><input type="file" accept="image/*,video/*,audio/*" multiple hidden data-up="video"></label></div>
           <input type="search" class="sm-bin-q" placeholder="Buscar" aria-label="Buscar na mídia">
@@ -264,13 +345,13 @@ window.Simple = (() => {
           <div class="sm-frame"><iframe id="sm-player" src="/player/player.html" title="Prévia do vídeo" allow="autoplay"></iframe>
             <canvas class="sm-draw" hidden aria-label="Desenhe no vídeo o que quer mudar"></canvas>
             <div class="sm-wait" hidden><span class="sm-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <strong>O Claude está montando o vídeo</strong><span>As cenas aparecem aqui sozinhas. Acompanhe e responda no painel ao lado.</span></div></div>
+              ${aiEl('O Claude está montando o vídeo', 'strong')}${aiEl('As cenas aparecem aqui sozinhas. Para acompanhar e responder, abra a conversa no botão Claude, no topo.')}</div></div>
           <div class="sm-transport">
             <button class="ghost icon" data-act="start" aria-label="Voltar ao começo" title="Começo (Home)">${ic('first')}</button>
             <button class="sm-play" data-act="play" aria-label="Tocar" title="Tocar (espaço)">${ic('play')}</button>
             <span class="sm-time"><b>00:00.0</b> / 00:00.0</span><span class="spacer"></span>
             <select class="sm-fmt" aria-label="Formato do vídeo">${Object.keys(META.formats).map(f => `<option value="${f}">${FMT[f]}</option>`).join('')}</select>
-            <button class="ghost small" data-act="note" title="Marque este momento e diga ao Claude o que mudar (N)">${ic('note')}Nota</button>
+            <button class="ghost small" data-act="note" ${aiTitle('Marque este momento e diga ao Claude o que mudar (N)')}>${ic('note')}Nota</button>
             <button class="ghost small" data-act="guides" aria-pressed="${guides}" title="Mostra onde os botões da rede social cobrem o vídeo">Área segura</button></div></div>
         <aside class="sm-side"><section class="sm-insp" aria-live="polite"></section><section class="sm-notes" hidden></section>
           <section class="sm-probs" hidden></section></aside></div>
@@ -295,14 +376,18 @@ window.Simple = (() => {
     q('[data-act=undo]').disabled = !V.undo; q('[data-act=redo]').disabled = !V.redo;
     q('.sm-frame').style.aspectRatio = V.project.size.join(' / ');
     q('.sm-frame').classList.toggle('wide', V.project.size[0] > V.project.size[1]);
-    q('.sm-wait').hidden = clips().some(c => c.kind === 'visual');
+    q('.sm-wait').hidden = clips().length > 0;  // any clip counts, even sound alone or hidden: Claude is past the start
+    const empty = !V.project.tracks.some(t => !t.hidden && t.clips.some(c => !c.hidden));  // project.py duration(): sound alone counts, a hidden track does not
+    q('[data-act=export]').disabled = empty;
+    q('[data-act=variation]').disabled = !clips().length;
+    q('[data-act=export]').title = empty ? I18N.t('Adicione conteúdo antes de exportar.') : '';
     q('.sm-fmt').value = V.project.format;
     times();
     bin(); tl.render(V.project, sel);
     if (insp) inspector();
     const pr = q('.sm-probs');
     pr.hidden = !V.errors.length;
-    pr.innerHTML = `<h2>Avisos</h2><ul>${V.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul><p class="sm-hint">Peça ao Claude para corrigir.</p>`;
+    pr.innerHTML = `<h2>Avisos</h2><ul>${V.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul><p class="sm-hint">${aiEl('Peça ao Claude para corrigir.')}</p>`;
     send({ cmd: 'load', project: V.project, base: V.base, select: sel, keepPlaying: true });
     send({ cmd: 'guides', on: guides });
   }
@@ -331,10 +416,10 @@ window.Simple = (() => {
     commit(t ? { add: [{ track: t.id, clip }] } : { newtrack: { kind: m.kind === 'audio' ? 'audio' : 'visual' }, add: [{ track: 'new', clip }] });
   }
   const upVideo = guard(async input => {
-    const files = [...input.files]; input.value = '';
-    for (const f of files) await upload(f, { slug: V.slug });
-    const slug = V.slug, j = await get(`/api/project?ch=${enc(brand.id)}&slug=${enc(slug)}`);
-    if (V?.slug === slug) { V = { ...j, slug }; bin(); }
+    const files = [...input.files], ch = brand.id, slug = V.slug; input.value = '';
+    for (const f of files) await upload(f, { slug, ch });
+    const j = await get(`/api/project?ch=${enc(ch)}&slug=${enc(slug)}`);
+    if (V?.slug === slug && brand?.id === ch) { V = { ...V, media: j.media }; bin(); }  // only the media: an edit may have been saved meanwhile
     say(files.length > 1 ? `${files.length} arquivos enviados` : 'Arquivo enviado');
   });
 
@@ -353,10 +438,10 @@ window.Simple = (() => {
         ${sec('Como editar', `<ul class="sm-tips"><li>Clique num trecho da linha do tempo ou num texto do vídeo para ajustar.</li>
           <li>Arraste trechos para mover; puxe as bordas para encurtar.</li><li>Arraste os textos no vídeo para mudar a altura.</li>
           <li><kbd>S</kbd> corta no cursor, <kbd>Delete</kbd> apaga, <kbd>Espaço</kbd> toca.</li>
-          <li><kbd>N</kbd> faz uma nota: desenhe no vídeo e escreva o que o Claude deve mudar.</li>
+          <li><kbd>N</kbd> ${aiEl('faz uma nota: desenhe no vídeo e escreva o que o Claude deve mudar.')}</li>
           <li><kbd>I</kbd> e <kbd>O</kbd> marcam a entrada e a saída de um trecho: a nota vale para ele todo.</li>
           <li>Botão direito num trecho da linha do tempo: uma nota sobre ele.</li></ul>
-          <p class="sm-hint">Para mudanças maiores, peça ao Claude: “deixe a chamada mais curta” ou “use a foto do bolo no começo”.</p>`)}`;
+          <p class="sm-hint">${aiEl('Para mudanças maiores, peça ao Claude: “deixe a chamada mais curta” ou “use a foto do bolo no começo”.')}</p>`)}`;
       return;
     }
     const name = c.type === 'block' ? BLOCK[c.block] : TYPE[c.type], media = c.type === 'video' || c.type === 'audio';
@@ -474,7 +559,10 @@ window.Simple = (() => {
   // Claude changed project.json: the editor follows, a moment after the turn or a file write
   function onEvent(e) {
     if (!V && e.k === `${brand?.id}:_marca` && e.ev === 'result') {  // Claude may have changed brand.json: show it
-      clearTimeout(reloadT); reloadT = setTimeout(guard(async () => { if (!V && $('#simple .sm-home')) { await load(); home(); } }), 700);
+      clearTimeout(reloadT); reloadT = setTimeout(guard(async () => {
+        if (V || !$('#simple .sm-home')) return;
+        const n = openN; await load(); if (n === openN) home();
+      }), 700);
       return;
     }
     if (!V || e.k !== `${brand?.id}:${V.slug}` || !['tool_done', 'result'].includes(e.ev)) return;
@@ -498,7 +586,7 @@ window.Simple = (() => {
     const box = q('.sm-notes'), open = notes.filter(n => n.status === 'aberta').length;
     tl.marks(notes.filter(n => n.status !== 'resolvida').map(n => ({ t: n.t0, t1: n.t1, on: n.status === 'aberta', title: n.text })));
     box.hidden = !notes.length;
-    box.innerHTML = `<div class="sm-notes-h"><h2>Notas para o Claude</h2><span class="spacer"></span>
+    box.innerHTML = `<div class="sm-notes-h">${aiEl('Notas para o Claude', 'h2')}<span class="spacer"></span>
         ${open ? `<button class="primary small" data-act="notes-send">Mandar ${open === 1 ? '1 nota' : `${open} notas`}</button>` : ''}</div>
       <ol class="sm-note-l">${[...notes].sort((a, b) => a.t0 - b.t0).map(n => `<li class="${n.status === 'aberta' ? '' : 'sent'}">
         <button class="sm-note-t" data-note="${esc(n.id)}" title="Ir para este momento">${tcode(n.t0)}${n.t1 > n.t0 + 1e-3 ? '–' + tcode(n.t1) : ''}</button><span>${esc(n.text)}</span>
@@ -527,7 +615,7 @@ window.Simple = (() => {
     noting = { t: t0, t1, strokes: [], cur: null };
     q('.sm-frame').classList.add('noting'); q('.sm-draw').hidden = false; fitDraw();
     q('.sm-insp').innerHTML = `<div class="sm-insp-h"><h2>Nota em ${tcode(t0)}${t1 > t0 + 1e-3 ? '–' + tcode(t1) : ''}</h2></div>
-      <p class="sm-hint">Desenhe no vídeo onde quer a mudança, se ajudar, e escreva o que mudar. O Claude recebe o quadro com o desenho.</p>
+      <p class="sm-hint">${aiEl('Desenhe no vídeo onde quer a mudança, se ajudar, e escreva o que mudar. O Claude recebe o quadro com o desenho.')}</p>
       <div class="sm-field"><span>Desenhar</span><div class="sm-seg">${[['pen', 'Caneta'], ['arrow', 'Seta']].map(([v, l]) =>
         `<button data-brush="${v}" aria-pressed="${pen === v}">${ic(v)}${l}</button>`).join('')}
         <button data-act="stroke-undo" title="Apagar o último traço" aria-label="Apagar o último traço">${ic('undo')}</button></div></div>
@@ -560,7 +648,7 @@ window.Simple = (() => {
   const sendNotes = guard(async () => {
     await framing.catch(() => {});  // a note still waiting for its picture goes with it
     const j = await call('/api/notes_send', { ch: brand.id, slug: V.slug });
-    chatShown(true); say(j.sent === 1 ? '1 nota mandada ao Claude.' : `${j.sent} notas mandadas ao Claude.`);
+    chatShown(true); say(aiText(j.sent === 1 ? '1 nota mandada ao Claude.' : `${j.sent} notas mandadas ao Claude.`));
     await loadNotes();
   });
   const delNote = guard(async id => { await call('/api/note_delete', { ch: brand.id, slug: V.slug, id }); await loadNotes(); });
@@ -586,7 +674,7 @@ window.Simple = (() => {
           <button class="ghost icon small" data-hear="${esc(it.url)}" aria-label="Ouvir ${esc(it.name)}">${ic('play')}</button>
           <span class="sm-song-t"><strong>${esc(it.name.replace(/\.[^.]+$/, ''))}</strong><small>${it.dur ? clock(it.dur) : ''}${it.license ? ` · ${esc(it.license)}` : ''}</small></span>
           <button class="small" data-use="${esc(it.path)}">Usar</button></li>`).join('')
-        : `<li class="sm-hint">${qs ? 'Nada com essa palavra.' : 'Ainda não há músicas liberadas para uso comercial.'} Peça ao Claude: “coloque uma música alegre e sem direitos autorais”.</li>`;
+        : `<li class="sm-hint">${aiText(`${qs ? 'Nada com essa palavra.' : 'Ainda não há músicas liberadas para uso comercial.'} Peça ao Claude: “coloque uma música alegre e sem direitos autorais”.`)}</li>`;
     };
     let t = 0;
     d.querySelector('input').oninput = e => { clearTimeout(t); t = setTimeout(guard(() => list(e.target.value)), 250); };
@@ -611,6 +699,88 @@ window.Simple = (() => {
     await guard(list)('');
   }
 
+  // the library: which of the brand's photos and videos are a character or a place
+  function libraryDialog() {
+    const ch = brand.id, ms = brand.media.filter(m => m.kind !== 'audio');
+    const d = dialog('Personagens e cenários', `<div class="sm-dlg-b"><p class="sm-hint">Marque quem aparece e onde se passa. As marcadas ficam no topo para escolher em qualquer vídeo ou variação.</p>
+      <p class="sm-err" role="alert"></p>
+      <ul class="sm-lib">${ms.map((m, i) => `<li>${m.kind === 'image' ? `<img src="${esc(m.url)}" alt="" loading="lazy">` : `<video src="${esc(m.url)}" preload="metadata" muted></video>`}
+        <span class="no-i18n" id="sm-lib-${i}">${esc(m.name)}</span>
+        <select data-i="${i}" aria-labelledby="sm-lib-${i}">${[['', 'Sem marca'], ['personagem', 'Personagem'], ['cenario', 'Cenário']].map(([v, l]) =>
+          `<option value="${v}" ${(m.tag || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></li>`).join('')}</ul></div>`);
+    d.querySelector('.sm-lib').onchange = async e => {
+      const s = e.target, m = ms[s.dataset.i], err = d.querySelector('.sm-err');
+      s.disabled = true; err.textContent = '';
+      try { await call('/api/media_tag', { ch, rel: m.rel, tag: s.value }); m.tag = s.value; }
+      catch (x) { s.value = m.tag || ''; err.textContent = x.message; }
+      s.disabled = false;
+    };
+  }
+  function libraryUse() {  // copies of the brand's media into the open video's panel
+    const ch = brand.id, slug = V.slug, grid = picks();
+    const d = dialog('Usar da marca', `<form class="sm-dlg-b" novalidate>${grid ? `<div class="sm-media">${grid}</div>
+        <p class="sm-hint">Elas entram na mídia do vídeo. Para trocar uma foto que já aparece, clique nela no vídeo e escolha a nova.</p>
+        <p class="sm-err" role="alert"></p><div class="sm-go"><button class="primary" type="submit">Pôr na mídia do vídeo</button></div>`
+      : '<p class="sm-hint">A marca ainda não tem fotos nem vídeos. Envie na página da marca.</p>'}</form>`);
+    const f = d.querySelector('form');
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const btn = f.querySelector('[type=submit]'); if (!btn) return;
+      btn.disabled = true;
+      try {
+        const j = await call('/api/media_use', { ch, slug, media: new FormData(f).getAll('media') });
+        if (V?.slug === slug && brand?.id === ch) { V = { ...V, media: j.media }; bin(); inspector(); }
+        if (f.isConnected) d.close();
+        say('Mídia adicionada ao vídeo');
+      } catch (x) { f.querySelector('.sm-err').textContent = x.message; btn.disabled = false; }
+    };
+  }
+
+  // a variation: the same video with another offer, as a new video of its own. Nothing goes to the AI.
+  const variationDialog = guard(async () => {
+    const ch = brand.id, slug = V.slug;
+    clearTimeout(editT); await flush();  // what was just typed goes into the copy too
+    if (V?.slug !== slug || brand?.id !== ch) return;
+    const all = clips(), words = [];
+    for (const c of all.filter(x => !x.hidden && (x.type === 'text' || x.type === 'block')).sort((a, b) => a.at - b.at))
+      for (const k of ['text', 'sub', 'was', 'now', 'items']) {
+        const v = k === 'items' ? (c.items || []).join('\n') : c[k];
+        if (v) words.push(`<label class="sm-field"><span>${c.type === 'block' ? BLOCK[c.block] : TYPE.text}
+          ${k === 'text' ? '' : `<small>${k === 'items' ? 'Itens, um por linha' : FIELD[k]}</small>`}</span>
+          <textarea data-c="${esc(c.id)}" data-w="${k}" rows="${k === 'items' ? 4 : 1}" maxlength="${k === 'items' ? 500 : 300}">${esc(v)}</textarea></label>`);
+      }
+    const fixed = V.project.captions?.words?.length || all.some(c => c.type === 'scene' || (c.type === 'audio' && /\/voz_\d+\./.test(c.src || '')));
+    const grid = picks();
+    const d = dialog('Criar variação', `<form class="sm-dlg-b sm-var" novalidate>
+      <p class="sm-hint">Uma cópia separada, com a mesma estrutura, cores e mídias. O vídeo original não muda.</p>
+      <label class="sm-field"><span>Qual é a nova oferta ou o novo tema?</span>
+        <textarea name="topic" rows="2" maxlength="600" required placeholder="Ex.: bolo de cenoura inteiro por R$ 39 nesta sexta"></textarea></label>
+      ${words.length ? `<fieldset class="sm-field"><legend>Textos do vídeo</legend>${words.join('')}</fieldset>` : ''}
+      ${fixed ? `<p class="sm-hint sm-var-note">${aiEl('Narração, legendas e animações continuam com as palavras do original. Para mudar, peça ao Claude no vídeo novo.')}</p>` : ''}
+      ${grid ? `<details><summary>Acrescentar personagens, cenários e fotos</summary><div class="sm-media">${grid}</div>
+        <p class="sm-hint">Elas entram na mídia da variação. Lá, clique numa foto do vídeo para trocar.</p></details>` : ''}
+      <p class="sm-err" role="alert"></p>
+      <div class="sm-go"><button class="primary" type="submit">Criar variação</button></div></form>`);
+    const f = d.querySelector('form');
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const err = f.querySelector('.sm-err'), btn = f.querySelector('[type=submit]'), topic = f.elements.topic.value.trim(), texts = {};
+      if (btn.disabled) return;
+      if (topic.length < 3) { err.textContent = 'Conte qual é a nova oferta ou o novo tema.'; return f.elements.topic.focus(); }
+      for (const el of f.querySelectorAll('[data-c]')) if (el.value !== el.defaultValue)
+        (texts[el.dataset.c] ||= {})[el.dataset.w] = el.dataset.w === 'items' ? el.value.split('\n').map(s => s.trim()).filter(Boolean) : el.value.trim();
+      btn.disabled = true; btn.textContent = 'Criando…'; err.textContent = '';
+      try {
+        const j = await call('/api/video_variation', { ch, slug, topic, texts, media: new FormData(f).getAll('media') });
+        const here = f.isConnected && brand?.id === ch;  // false: the form was closed meanwhile, so nothing opens over the page
+        if (brand?.id === ch) await load();
+        if (here && f.isConnected) { d.close(); await open(j.slug); }
+        say('Variação criada');
+      } catch (x) { if (!f.isConnected) return say(x.message, true); err.textContent = x.message; btn.disabled = false; btn.textContent = 'Criar variação'; }
+    };
+    f.elements.topic.focus();
+  });
+
   // export runs in the background (a server thread): a card in the sidebar follows it on every page, and the finished
   // video opens in a dialog from there. After a reload the cards come back from /api/export until closed.
   const exportVideo = guard(async () => {
@@ -618,6 +788,21 @@ window.Simple = (() => {
     await call('/api/export', { ch: brand.id, slug: V.slug });
     say('Exportando em segundo plano. Pode continuar usando o app.');
   });
+  // One background export at a time. Estimate the frame pass only, after two consistent measurements.
+  let pace = null;
+  function frameETA(e) {
+    if (e.stage !== 'frames' || !(e.of > e.frame)) { pace = null; return ''; }
+    const id = e.ch + ':' + e.slug, now = performance.now() / 1000;
+    if (!pace || pace.id !== id || pace.total !== e.of || e.frame < pace.last) {
+      pace = { id, total: e.of, t: now, from: e.frame, last: e.frame };
+      return '';
+    }
+    if (e.frame <= pace.last) return '';
+    const dt = now - pace.t, left = dt * (e.of - e.frame) / (e.frame - pace.from);
+    const stable = dt >= 5 && pace.prev > 0 && Math.abs(pace.prev - left) < Math.max(2, left * 0.25);
+    pace.last = e.frame; pace.prev = left;
+    return stable ? ' · ' + etaText(left) : '';
+  }
   function onExport(e, replay = false) {
     let t = $('#sm-exp-tray');
     if (!t) {
@@ -631,7 +816,7 @@ window.Simple = (() => {
     t.className = e.stage === 'error' ? 'bad' : '';
     t.innerHTML = `<div class="sm-exp-h"><strong title="${esc(e.title)}">${esc(e.title)}</strong>
         ${end ? '<button class="ghost icon small" data-x="close" aria-label="Fechar">✕</button>' : ''}</div>
-      <span>${esc(text)}</span>${end ? '' : `<progress max="1"${pct == null ? '' : ` value="${pct}"`}></progress>`}
+      <span>${esc(I18N.t(text))}${esc(frameETA(e))}</span>${end ? '' : `<progress max="1"${pct == null ? '' : ` value="${pct}"`}></progress>`}
       ${e.stage === 'done' ? '<button class="primary small" data-x="see">Ver o vídeo</button>' : ''}`;
     t.onclick = ev => {
       const x = ev.target.closest('[data-x]')?.dataset.x;
@@ -671,6 +856,17 @@ window.Simple = (() => {
   // a new brand is a page of its own: the owner pastes whatever the business already has (links, folders on this PC), the
   // app makes the brand from it at once and the brand page's Claude completes the rest (/api/brand_from). Or by hand.
   // Editing an existing brand is a dialog with every field.
+  async function addBrand(id) {  // a brand just made goes to the sidebar, as a new channel does (app.js); once, even on a retry
+    await refresh();
+    const ch = DATA.channels.find(c => c.id === id);
+    if (ch && !$(`.side-item[data-ch="${CSS.escape(id)}"]`)) { railItem(ch); LATE.splice(0).forEach(m => SSE.onmessage(m)); }
+  }
+  const holdModes = (d, on, made = false) => {  // while a brand is being made; once it exists its AI is set, a retry does not change it
+    d.querySelectorAll('.sm-newb-mode').forEach(b => b.disabled = on);
+    d.querySelectorAll('.sm-newb-ai input').forEach(b => b.disabled = on || made);
+  };
+  const pickedAi = page => page?.querySelector('.sm-newb-ai input:checked')?.value || 'claude';
+  const tellAi = (ch, provider) => window.dispatchEvent(new CustomEvent('studio-new-provider', { detail: { ch, provider } }));  // before the brand's first paint
   function newBrandPage() {
     hide(); brand = null;
     document.body.classList.add('simple-on');
@@ -678,40 +874,72 @@ window.Simple = (() => {
     Editor.hide(); chatShown(false);
     document.querySelectorAll('#side .side-item').forEach(b => b.setAttribute('aria-current', String(b.id === 'new-brand')));
     $('#simple').hidden = false;
-    $('#simple').innerHTML = `<section class="sm-newb"><h1>Nova marca</h1>
-      <p class="sm-newb-p">Mande para o Claude o que a empresa já tem, o que for: o site, o Instagram, o Google Maps, o cardápio, uma pasta do computador com o logo e as fotos. Ele lê tudo e monta a marca: nome, cores, letra, logo, WhatsApp e jeito de falar.</p>
-      <form class="sm-from" novalidate>
-        <label class="sm-field"><span>Links e pastas <small>um por linha</small></span>
-          <textarea name="sources" rows="6" spellcheck="false" placeholder="padariasol.com.br&#10;@padariasol&#10;C:\\Users\\voce\\Desktop\\Fotos da padaria"></textarea></label>
-        <p class="sm-hint">Para colar o caminho de uma pasta: clique nela com o botão direito e escolha Copiar como caminho.</p>
-        <p class="sm-err" role="alert"></p>
-        <div class="sm-go"><button class="primary" type="submit">Criar marca</button>
-          <button type="button" class="link sm-manual">Prefiro preencher à mão</button></div></form></section>`;
-    const f = $('#simple .sm-from'), err = f.querySelector('.sm-err'), btn = f.querySelector('[type=submit]');
-    f.querySelector('.sm-manual').onclick = () => { f.remove(); $('#simple .sm-newb-p').remove(); kitDialog(true, $('#simple .sm-newb')); };
+    $('#simple').innerHTML = `<section class="sm-newb">
+      <header class="sm-newb-h">
+        <button type="button" class="ghost sm-back sm-newb-back">${ic('back')}Voltar</button>
+        <h1 tabindex="-1">Nova marca</h1>
+        <p class="sm-newb-p">Comece pelo que a empresa já tem ou preencha à mão. Dá para trocar de caminho sem perder o que escreveu.</p>
+        <div class="sm-newb-modes" role="group" aria-label="Como começar">
+          <button type="button" class="sm-newb-mode sm-auto" aria-pressed="true"><strong>Com links e pastas</strong>
+            <small>A IA lê o site, o Instagram e as pastas e monta a marca.</small></button>
+          <button type="button" class="sm-newb-mode sm-manual" aria-pressed="false"><strong>Preencher à mão</strong>
+            <small>Nome, cores, letra e logo, com prévia ao vivo.</small></button></div>
+        <fieldset class="sm-field sm-newb-ai" style="margin-top: var(--s-3)" aria-describedby="sm-newb-ai-d"><legend>IA desta marca</legend>
+          <div class="sm-pills no-i18n">${Object.entries(AI).map(([id, label], i) =>
+            `<label class="sm-pill"><input type="radio" name="provider" value="${id}" ${i ? '' : 'checked'}><span>${label}</span></label>`).join('')}</div>
+          <p class="sm-hint" id="sm-newb-ai-d">Cada opção usa a sua própria conta neste PC. Conecte em Configuração.</p></fieldset></header>
+      <div class="sm-newb-body">
+        <form class="sm-from" novalidate>
+          <p class="sm-hint">Também vale o link do Google Maps, o cardápio ou uma pasta com o logo e as fotos.</p>
+          <label class="sm-field"><span>Links e pastas <small>um por linha</small></span>
+            <textarea name="sources" rows="6" spellcheck="false" placeholder="padariasol.com.br&#10;@padariasol&#10;C:\\Users\\voce\\Desktop\\Fotos da padaria"></textarea></label>
+          <p class="sm-hint">Para colar o caminho de uma pasta: clique nela com o botão direito e escolha Copiar como caminho.</p>
+          <p class="sm-err" role="alert"></p>
+          <div class="sm-go"><button class="primary" type="submit">Criar marca</button></div></form></div>
+      <aside class="sm-newb-side" aria-label="Prévia da marca">
+        <div class="sm-newb-ex"><p class="sm-newb-cap">Exemplo</p><div class="sm-newb-card"></div>
+          <p class="sm-hint">Uma marca de exemplo. Ao preencher à mão, a sua aparece aqui.</p></div>
+        <div class="sm-newb-live"><p class="sm-newb-cap">Sua marca</p><div class="sm-kit-sign sm-newb-card"></div>
+          <p class="sm-hint">Muda enquanto você preenche.</p></div></aside></section>`;
+    const page = $('#simple .sm-newb'), f = page.querySelector('.sm-from'), err = f.querySelector('.sm-err'), btn = f.querySelector('[type=submit]');
+    page.querySelector('.sm-newb-back').onclick = () => window.show(cur || 'entregas', tab);  // the screen this page was opened from
+    kitDialog(true, page);  // built now and only hidden, so both drafts survive switching
+    const kf = page.querySelector('.sm-kit'), modes = page.querySelectorAll('.sm-newb-mode');
+    const small = matchMedia('(max-width: 700px)').matches;  // on a phone a focused field opens the keyboard and scrolls the page
+    const mode = man => {
+      page.classList.toggle('sm-newb-man', man); f.hidden = man; kf.hidden = !man;
+      modes.forEach(b => b.setAttribute('aria-pressed', String(b.classList.contains('sm-manual') === man)));
+      if (!small) (man ? kf.elements.name : f.elements.sources).focus();
+    };
+    modes.forEach(b => b.onclick = () => mode(b.classList.contains('sm-manual')));
+    kf.hidden = true;
+    let made = null, chatErr = '';  // made: the brand's id once created, so a retry opens it instead of making a second one
     f.onsubmit = async e => {
+      const provider = pickedAi(page);
       e.preventDefault();
       const sources = f.elements.sources.value.split('\n').map(x => x.trim()).filter(Boolean);
       if (!sources.length) { err.textContent = 'Cole pelo menos um link ou o caminho de uma pasta.'; return f.elements.sources.focus(); }
-      btn.disabled = true; btn.textContent = 'Lendo…'; err.textContent = '';
+      btn.disabled = true; btn.textContent = 'Lendo…'; err.textContent = ''; holdModes(page, true);
       try {
-        const b = await call('/api/brand_from', { sources });
-        brand = { id: b.id };
-        await refresh();
-        const ch = DATA.channels.find(c => c.id === b.id);
-        if (ch) { railItem(ch); LATE.splice(0).forEach(m => SSE.onmessage(m)); }  // as a new channel does (app.js)
-        window.show(b.id);
-        say('Marca criada. O Claude está lendo tudo e completa o resto no chat.');
-      } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Criar marca'; }
+        if (!made) { const j = await call('/api/brand_from', { sources, provider }); made = j.id; chatErr = j.error || ''; tellAi(made, provider); }
+        await addBrand(made);
+        if (f.isConnected) await window.show(made);  // else the owner went elsewhere meanwhile: the brand waits in the sidebar
+        if (chatErr) say(I18N.t(`Marca criada, mas a conversa não começou: ${chatErr}`), true);
+        else say(aiText('Marca criada. O Claude está lendo tudo e completa o resto no chat.', AI[provider]));
+      } catch (x) {
+        if (!f.isConnected) return say(x.message, true);
+        err.textContent = x.message; btn.disabled = false; btn.textContent = 'Criar marca'; holdModes(page, false, !!made);
+      }
     };
-    f.elements.sources.focus();
+    (small ? page.querySelector('h1') : f.elements.sources).focus({ preventScroll: true });
+    $('#simple').scrollTop = 0;  // always opens at the top, with Voltar in sight
   }
 
   function kitDialog(fresh, page = null) {
     const k = fresh ? { name: '', handle: '', about: '', tone: '', whatsapp: '', colors: ['#F28C28', '#1B1510', '#FFF6EC'], font: 'Montserrat' } : kit();
     const fonts = META.fonts;
     const form = `<form class="sm-dlg-b sm-kit" novalidate>
-      <div class="sm-kit-sign"></div>
+      ${page ? '' : '<div class="sm-kit-sign"></div>'}
       <div class="sm-field sm-scan"><label for="sm-link">Site e Instagram da empresa <small>um ou os dois</small></label>
         <div class="sm-scan-row"><input type="text" id="sm-link" name="link" maxlength="200" autocomplete="url" value="${esc(k.site || '')}" placeholder="Site: padariasol.com.br" aria-label="Site da empresa">
           <input type="text" name="link_ig" maxlength="200" value="${esc(k.handle || '')}" placeholder="Instagram: @padariasol" aria-label="Instagram da empresa">
@@ -733,13 +961,13 @@ window.Simple = (() => {
       <div class="sm-field"><span>Logo <small>PNG ou JPG</small></span>
         <label class="sm-file"><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" hidden><span class="sm-file-b">Escolher arquivo</span>
           <span class="sm-file-n">${fresh || !brand.logo ? 'Nenhum logo ainda' : 'Logo atual mantido'}</span></label></div>
-      <p class="sm-err" role="alert"></p>
-      <div class="sm-go"><button class="primary" type="submit">${fresh ? 'Criar marca' : 'Salvar'}</button>
+      ${page ? '' : '<p class="sm-err" role="alert"></p>'}
+      <div class="sm-go">${page ? '<p class="sm-err" role="alert"></p>' : ''}<button class="primary" type="submit">${fresh ? 'Criar marca' : 'Salvar'}</button>
         ${fresh ? '' : '<button type="button" class="sm-del">Excluir marca</button>'}</div></form>`;
     let d;
-    if (page) { page.insertAdjacentHTML('beforeend', form); d = page; } else d = dialog(fresh ? 'Nova marca' : 'Editar marca', form, 'sm-kit-dlg');
+    if (page) { (page.querySelector('.sm-newb-body') || page).insertAdjacentHTML('beforeend', form); d = page; } else d = dialog(fresh ? 'Nova marca' : 'Editar marca', form, 'sm-kit-dlg');
     const close = () => { if (!page) d.close(); };
-    const f = d.querySelector('form');
+    const f = d.querySelector('form.sm-kit');
     if (page) f.querySelector('.sm-scan').hidden = true;  // by hand: Nova marca's links already had their turn
     const vs = f.elements.voice;  // the brand's ElevenLabs voice: kept as it was until the list has loaded
     const read = () => { const x = new FormData(f); return { name: x.get('name').trim(), handle: x.get('handle'), whatsapp: x.get('whatsapp'), about: x.get('about'), site: f.dataset.site ?? k.site ?? '',
@@ -748,7 +976,8 @@ window.Simple = (() => {
     if (vs) {
       const hear = f.querySelector('.sm-voice-hear');
       get('/api/voices').then(j => {
-        vs.innerHTML = `<option value="">O Claude escolhe a cada vídeo</option>` + j.voices.map(v => `<option value="${esc(v.id)}" data-n="${esc(v.name)}" data-p="${esc(v.preview || '')}"
+        const own = k.voice?.id && !j.voices.some(v => v.id === k.voice.id) ? [k.voice] : [];  // no longer on the list: saving must not drop it
+        vs.innerHTML = `<option value="">${esc(aiText('O Claude escolhe a cada vídeo'))}</option>` + [...own, ...j.voices].map(v => `<option value="${esc(v.id)}" data-n="${esc(v.name)}" data-p="${esc(v.preview || '')}"
           ${k.voice?.id === v.id ? 'selected' : ''}>${esc([v.name, v.gender, v.accent].filter(Boolean).join(' · '))}</option>`).join('');
         vs.disabled = hear.disabled = false;
       }).catch(e => {
@@ -760,40 +989,62 @@ window.Simple = (() => {
         if (p) { preview = new Audio(p); previewUrl = p; preview.play().catch(() => {}); }
       };
     }
-    const live = () => { const n = read(); d.querySelector('.sm-kit-sign').innerHTML = sign({ ...n, name: n.name || 'Sua empresa' }, fresh ? null : brand.logo); };
+    // Nova marca's side card: the sign, a line of text as the videos show it, the palette and the letter
+    const card = (n, logo) => `${sign(n, logo)}
+      <div class="sm-newb-post" style="--b1:${esc(n.colors[0])};--b2:${esc(n.colors[1])};--b3:${esc(n.colors[2])};font-family:${esc(fontOf(n))}">
+        <strong>${esc(n.about || 'Assim fica o texto nos seus vídeos')}</strong><span>${esc(n.handle || n.name)}</span></div>
+      <ul class="sm-newb-pal">${['Principal', 'Escura', 'Clara'].map((l, i) =>
+        `<li><i style="background:${esc(n.colors[i])}"></i><span>${l}</span><code>${esc(n.colors[i].toUpperCase())}</code></li>`).join('')}</ul>
+      <div class="sm-newb-type"><span style="font-family:${esc(fontOf(n))}" aria-hidden="true">Aa</span>
+        <div><strong class="no-i18n">${esc(n.font)}</strong><small class="no-i18n" style="font-family:${esc(fontOf(n))}">ABC abc 0123</small></div></div>`;
+    if (page) page.querySelector('.sm-newb-ex .sm-newb-card').innerHTML = card({ name: 'Padaria Sol', handle: '@padariasol',
+      about: 'Pão de fermentação natural, assado todo dia às 7h', colors: ['#E0A030', '#2B1D14', '#FFF3E0'], font: fonts.includes('Playfair Display') ? 'Playfair Display' : fonts[0] }, null);
+    let picked = '', scanned = '';  // the logo shown: a picked file first, then the scan's, then the brand's own
+    d.addEventListener(page ? 'dispose' : 'close', () => { if (picked) URL.revokeObjectURL(picked); }, { once: true });
+    const live = () => { const n = read(), logo = picked || scanned || (fresh ? null : brand.logo);
+      d.querySelector('.sm-kit-sign').innerHTML = (page ? card : sign)({ ...n, name: n.name || 'Sua empresa' }, logo); };
     f.oninput = live; live();
     let found = null;  // the logo the scan brought, used when no file is picked
     let made = null;  // the new brand's id once created, so a retry saves it instead of making a second one
     BrandScan.attach(f, { call, changed: (file, url) => {  // a new page read: its logo (or none) replaces the last one
-      found = file; live();
-      if (url) d.querySelector('.sm-kit-sign .sm-logo')?.replaceWith(Object.assign(document.createElement('img'), { className: 'sm-logo', src: url, alt: '' }));
+      if (!f.isConnected) return;  // closed while it was reading
+      found = file; scanned = url || ''; live();
     } });
     const del = f.querySelector('.sm-del');
     if (del) del.onclick = () => { const ch = DATA.channels.find(c => c.id === brand.id); if (ch) { close(); delChannel(ch); } };
-    f.elements.logo.onchange = e => { f.querySelector('.sm-file-n').textContent = e.target.files[0]?.name || ''; f.querySelector('.sm-file').closest('.sm-field').classList.remove('sm-miss'); };
+    f.elements.logo.onchange = e => {
+      const file = e.target.files[0];
+      f.querySelector('.sm-file-n').textContent = file?.name || ''; f.querySelector('.sm-file').closest('.sm-field').classList.remove('sm-miss');
+      if (picked) URL.revokeObjectURL(picked);
+      picked = file ? URL.createObjectURL(file) : ''; live();
+    };
     f.onsubmit = async e => {
       e.preventDefault();
       const n = read(), err = f.querySelector('.sm-err'), btn = f.querySelector('[type=submit]');
       if (!n.name) { err.textContent = 'Dê um nome à sua marca.'; f.elements.name.closest('.sm-field').hidden = false; return f.elements.name.focus(); }
-      btn.disabled = true; err.textContent = '';
+      const ch = brand?.id, logo = f.elements.logo.files[0] || found;  // read now: the owner may leave while this saves
+      btn.disabled = true; err.textContent = ''; holdModes(d, true);
       try {
-        if (fresh && made) await call('/api/brand_save', { ch: made, kit: n });  // a retry after the logo failed: the brand exists
-        else if (fresh) {
-          const b = await call('/api/brand_new', { name: n.name, about: n.about, handle: n.handle, kit: n });
-          made = b.id;
-          brand = { id: b.id };
-          await refresh();
-          const ch = DATA.channels.find(c => c.id === b.id);
-          if (ch) { railItem(ch); LATE.splice(0).forEach(m => SSE.onmessage(m)); }  // as a new channel does (app.js)
-        } else await call('/api/brand_save', { ch: brand.id, kit: { ...kit(), ...n } });
-        const logo = f.elements.logo.files[0] || found;
-        if (logo) await upload(logo, { role: 'logo' });
-        close();
-        if (fresh) window.show(brand.id); else { await load(); home(); }
+        if (fresh) {
+          if (made) await call('/api/brand_save', { ch: made, kit: n });  // a retry after the logo failed: the brand exists
+          else {
+            const provider = pickedAi(page);
+            made = (await call('/api/brand_new', { name: n.name, about: n.about, handle: n.handle, kit: n, provider })).id; tellAi(made, provider);
+          }
+          await addBrand(made);
+        } else await call('/api/brand_save', { ch, kit: { ...kit(), ...n } });
+        if (logo) await upload(logo, { role: 'logo', ch: fresh ? made : ch });
+        const here = f.isConnected;  // false: the owner went elsewhere meanwhile, so nothing is closed or opened over it
+        if (here) close();
+        if (fresh) { if (here) await window.show(made); }  // waits: the page's first paint would erase the message below
+        else if (brand?.id === ch) { const at = openN; await load(); if (at === openN && q('.sm-home')) home(); }
         say(fresh ? 'Marca criada' : 'Marca salva');
-      } catch (x) { err.textContent = x.message; btn.disabled = false; }
+      } catch (x) {
+        if (!f.isConnected) return say(x.message, true);
+        err.textContent = x.message; btn.disabled = false; holdModes(d, false, !!made);
+      }
     };
-    f.elements.name.focus();
+    if (!page) f.elements.name.focus();  // the page puts the focus itself, without scrolling
   }
 
   // ---------- one click handler for the whole view ----------
@@ -807,8 +1058,9 @@ window.Simple = (() => {
     if (t.dataset.open) return guard(open)(t.dataset.open);
     if (t.dataset.src) return commit({ changes: { [sel]: { src: t.dataset.src } } });
     if (t.dataset.set) { const [k, v] = t.dataset.set.split(':'); return commit({ changes: { [sel]: { [k]: v } } }); }
-    ({ home: () => guard(load)().then(home), new: () => newVideo(), kit: () => kitDialog(false), settings: () => window.ChannelSettings?.open(brand.id),
+    ({ home: () => { const n = ++openN; guard(load)().then(() => { if (n === openN) home(); }); }, new: () => newVideo(), kit: () => kitDialog(false), settings: () => window.ChannelSettings?.open(brand.id),
       play, start: () => seek(0), undo: () => undo(false), redo: () => undo(true), music: guard(musicDialog), export: exportVideo,
+      variation: variationDialog, library: libraryDialog, 'library-use': libraryUse,
       hide: () => commit({ changes: { [sel]: { hidden: !clipOf(sel)?.hidden } } }), del: () => tl.del(),
       note: () => startNote(), 'note-save': saveNote, 'note-cancel': endNote, 'notes-send': sendNotes,
       'stroke-undo': () => { noting?.strokes.pop(); drawNote(); },
@@ -857,5 +1109,10 @@ window.Simple = (() => {
     e.preventDefault(); keys[k]();
   });
 
-  return { show, hide, onEvent, onExport, newBrand: () => guard(async () => { META = await get('/api/brands'); newBrandPage(); })() };
+  return { show, hide, onEvent, onExport, newBrand: () => guard(async () => {
+    if (q('.sm-newb')) return;  // already open: a second click must not wipe what was typed
+    const n = ++openN, j = await get('/api/brands');
+    if (n !== openN) return;
+    META = j; newBrandPage();
+  })() };
 })();

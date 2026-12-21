@@ -4,13 +4,19 @@ Anthropic-compatible endpoint, with an OpenRouter key (OpenAI and Google offer n
 
 The non-Claude ones go through their Anthropic-compatible endpoints, set only in that session's environment (never in
 os.environ), so a DeepSeek key never routes another channel's Claude login. Choices: logs/providers.json, {ch: {provider, model}}.
+
+The native ones (codex, gemini_cli) are no Claude Code at all: native_chat.py runs that program on its own login, with no
+key and no model chosen here.
 """
 import config
 import json, os, re
 
 PROVIDERS = {
     "claude": {"label": "Claude", "base_url": "", "key": "", "experimental": False,
-               "models": ["opus", "sonnet", "haiku", "claude-fable-5-2"], "names": {"claude-fable-5-2": "Fable"}},
+               "models": ["claude-opus-5-6", "claude-sonnet-5-6", "haiku", "claude-fable-5-2"],
+               "names": {"claude-opus-5-6": "Opus 5.6", "claude-sonnet-5-6": "Sonnet 5.6", "claude-fable-5-2": "Fable"}},
+    "codex": {"label": "ChatGPT · Codex", "base_url": "", "key": "", "experimental": True, "models": [], "native": True},
+    "gemini_cli": {"label": "Gemini CLI", "base_url": "", "key": "", "experimental": True, "models": [], "native": True},
     # api-docs.deepseek.com/guides/anthropic_api: deepseek-v4-pro and deepseek-flash; unknown non-claude names get a 400
     "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com/anthropic", "key": "DEEPSEEK_API_KEY", "experimental": True,
                  "models": ["deepseek-v4-pro", "deepseek-flash"]},
@@ -46,16 +52,21 @@ def get(ch_id):
     return p if p in PROVIDERS else "claude"
 
 
+def native(provider):
+    """True for a provider native_chat.py runs, not Claude Code."""
+    return bool(PROVIDERS[provider].get("native"))
+
+
 def model(ch_id):
-    """The model chosen with the provider; None for claude (the chat's own model select rules there)."""
-    return None if get(ch_id) == "claude" else _load()[ch_id].get("model") or PROVIDERS[get(ch_id)]["models"][0]
+    """The model chosen with the provider; None for claude (the chat's own model select rules there) and the native ones."""
+    return None if get(ch_id) == "claude" or native(get(ch_id)) else _load()[ch_id].get("model") or PROVIDERS[get(ch_id)]["models"][0]
 
 
 def set(ch_id, provider, model=None):
     if provider not in PROVIDERS: raise ValueError("unknown provider")
     P = PROVIDERS[provider]
     if provider == "claude": model = None
-    elif not model: model = P["models"][0]
+    elif not model: model = None if native(provider) else P["models"][0]
     elif not MODEL_ID.fullmatch(str(model)) or (model not in P["models"] and not P.get("free")
                                                  and not (P.get("prefix") and str(model).startswith(P["prefix"]))): raise ValueError("unknown model")
     m = _load()
@@ -73,6 +84,8 @@ def env(ch_id, base):
     one of the providers here: then the Claude login would go to DeepSeek or OpenRouter, so it is dropped."""
     e = {k: v for k, v in base.items() if k not in KEYS}
     p = get(ch_id)
+    if native(p): raise RuntimeError(config.L(f"{PROVIDERS[p]['label']} não roda no Claude Code.", f"{PROVIDERS[p]['label']} does not run in Claude Code.",
+                                              f"{PROVIDERS[p]['label']} no funciona en Claude Code."))
     if p == "claude":
         ours = {P["base_url"].rstrip("/") for P in PROVIDERS.values() if P.get("base_url")}
         return {k: v for k, v in e.items() if k not in ROUTE} if (e.get("ANTHROPIC_BASE_URL") or "").rstrip("/") in ours else e

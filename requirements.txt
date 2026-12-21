@@ -1,2 +1,3 @@
 pywebview
 playwright
+cryptography==48.0.0

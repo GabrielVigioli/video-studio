@@ -40,20 +40,26 @@ window.BrandScan = (() => {
   // call: simple.js's POST helper (throws the server's message). changed(file, dataUrl): after each page read, its logo or null.
   function attach(f, { call, changed }) {
     const inputs = [f.elements.link, f.elements.link_ig], msg = f.querySelector('.sm-scan-msg'), btn = f.querySelector('.sm-scan-b');
+    // While a page is read, the fields it fills are inert: nothing typed meanwhile can be overwritten. Not "disabled",
+    // which would drop them from simple.js's FormData and clash with the voice list's own disabled state.
+    const lock = on => Object.keys(NAME).forEach(n => { const x = fieldOf(f, n); if (x) x.inert = on; });
     const scan = async () => {
+      if (btn.disabled) return;  // Enter in a link while one is already being read
       const urls = inputs.map(x => x.value.trim()).filter(Boolean);
       if (!urls.length) return inputs[0].focus();
       btn.disabled = true; msg.textContent = urls.length > 1 ? 'Lendo as páginas…' : 'Lendo a página…'; msg.className = 'sm-scan-msg';
       f.querySelectorAll('.sm-got, .sm-miss').forEach(x => x.classList.remove('sm-got', 'sm-miss'));
+      lock(true);
       try {
-        const j = await call('/api/brand_scan', { urls }), g = j.found;
+        const j = await call('/api/brand_scan', { urls }), g = j.found, own = !!f.elements.logo.files[0];
+        if (own) delete g.logo;  // the owner picked a file: it stays, with its name on the form
         const logo = await fill(f, g);
-        const got = Object.keys(g).filter(n => fieldOf(f, n)), miss = j.missing.filter(n => fieldOf(f, n));
+        const got = Object.keys(g).filter(n => fieldOf(f, n)), miss = j.missing.filter(n => fieldOf(f, n) && !(own && n === 'logo'));
         got.forEach(n => mark(f, n, 'sm-got', 'achado')); miss.forEach(n => mark(f, n, 'sm-miss', 'preencha'));
         msg.textContent = message(g, got, miss, j);
         changed(logo, g.logo?.data || null);
       } catch (x) { msg.textContent = x.message; msg.classList.add('bad'); }
-      btn.disabled = false;
+      finally { lock(false); btn.disabled = false; }
     };
     btn.onclick = scan;
     for (const x of inputs) x.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); scan(); } };

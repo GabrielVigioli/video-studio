@@ -72,7 +72,7 @@ def install_hint(program):
     if PLATFORM == "win32":
         import channels  # late: channels imports this module
         wid = WINGET.get(program) or channels.PROGRAMS.get(program, {}).get("winget")
-        return f"winget install -e --id {wid}" if wid else ""
+        return f"winget install -e --id {wid} --source winget" if wid else ""
     pkg = {"node": "nodejs", "npx": "nodejs", "python": "python3", "ffprobe": "ffmpeg", "claude": ""}.get(program, program)
     if program == "claude": return "npm install -g @anthropic-ai/claude-code"
     return ("brew install " if PLATFORM == "darwin" else "sudo apt install ") + pkg

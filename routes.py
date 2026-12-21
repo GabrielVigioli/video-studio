@@ -1,10 +1,10 @@
 """Every HTTP path the UI calls: one function per path, in the GET, POST or SESSION table.
 """
-import config, episodes, analytics, channels, automation, sessions, pcsetup, system
-import editor, youtube
-import brands, project, render, strips
-import hashlib, json, os, queue, re, shutil, subprocess, tempfile, threading, time, webbrowser
-from urllib.parse import quote
+import config, episodes, analytics, channels, automation, sessions, pcsetup, support, system
+import editor, youtube, providers
+import brands, gallery_packs, project, render, strips
+import hashlib, ipaddress, json, os, queue, re, shutil, subprocess, tempfile, threading, time, webbrowser
+from urllib.parse import parse_qs, quote, urlsplit
 
 # ---------- HTTP routes ----------
 # One function per route, kept in GET / POST / SESSION under its exact path. A route answers with the JSON object,
@@ -47,7 +47,7 @@ def get_state(h, q):
             "channels": channels.channels_state(),
             "models": {k: s.model for k, s in sessions.convs.items()}, "efforts": {k: s.effort for k, s in sessions.convs.items()},
             "fresh": [c["id"] for c in config.CHANNELS if f"{c['id']}:new" in sessions.epconv() or getattr(sessions.convs.get(f"{c['id']}:new"), "session_id", None)],
-            "limits": sessions.load_limits(), "prefs": config.load_prefs(), "deliveries": os.path.basename(config.ENTREGAS), "root": os.path.basename(config.ROOT)}
+            "limits": sessions.load_limits(), "prefs": config.load_prefs(), "store": config.STORE_URL, "deliveries": os.path.basename(config.ENTREGAS), "root": os.path.basename(config.ROOT), "version": config.VERSION}
 
 
 @route(GET, "/api/prefs")
@@ -65,7 +65,13 @@ def get_conversations(h, q): return sessions.conversations()
 
 
 @route(GET, "/api/status")
-def get_status(h, q): return episodes.statuses()
+def get_status(h, q):
+    state = episodes.statuses()
+    with channels.RUNS_LOCK: runs = list(channels.RUNS.items())
+    for ch, run in runs:
+        ep = state.get(ch, {}).get(run["slug"])
+        if ep and not ep.get("render"): ep["render"] = channels.render_progress(run)
+    return state
 
 
 @route(GET, "/api/limits")
@@ -205,7 +211,10 @@ def get_yt_retention(h, q):  # audience retention of an episode's posted video
 @route(GET, "/api/engine_cmd")
 def get_engine_cmd(h, q):  # the command last run from the Review tab for this channel, while it runs and after
     run = channels.RUNS.get(q.get("ch", "")) or {}
-    return {k: run.get(k) for k in ("cmd", "slug", "code", "png")} | ({"tail": run.get("out", "")[-600:]} if run.get("code") else {})
+    result = {k: run.get(k) for k in ("cmd", "slug", "code", "png")}
+    if run.get("code"): result["tail"] = run.get("out", "")[-600:]
+    if progress := channels.render_progress(run): result["render"] = progress
+    return result
 
 
 @route(GET, "/api/notes")
@@ -275,17 +284,53 @@ def get_events(h, q):
     return SENT
 
 
-def post_engine_import(h):  # the one POST without a JSON body: it is the pack file itself; ?example=1: the bundled example channel
+def post_engine_import(h):
+    """The one POST without a JSON body: it is the pack file itself, sent twice. ?preview=1 only checks it and answers
+    {id, name, version, verified, files, digest}; ?digest=<that sha256> installs it, only if it is still the same file.
+    signed=1 (a .ssengine) demands a valid signature. Bundled packs take no body and no preview: ?example=1, the example
+    channel; ?look=<id>, a gallery look (gallery_packs.LOOKS). overwrite=1 replaces an installed one."""
+    q = parse_qs(urlsplit(h.path).query, keep_blank_values=True)  # keep_blank: "look=" is a bad look, not an upload
+    flag = lambda k: q.get(k) == ["1"]
+    look, overwrite, preview, signed = q.get("look"), flag("overwrite"), flag("preview"), flag("signed")
+    size = str(h.headers.get("Content-Length") or "0").strip()
+    left = int(size) if re.fullmatch(r"[0-9]{1,15}", size) and not h.headers.get("Transfer-Encoding") else None  # None: unknown
+
+    def refuse(msg, code=400):  # before the body was read
+        if left and left <= 1 << 20: h.rfile.read(left)  # a small one is drained: Windows may reset the connection and lose the answer
+        elif left != 0: h.close_connection = True  # the unread body must not be taken for the next request
+        return {"error": msg}, code
+
+    if left is None: return refuse("Tamanho do arquivo inválido.")
+    if look or flag("example"):
+        if left or any(k in q for k in ("preview", "signed", "digest")): return refuse("Pedido inválido.")
+        if look and (len(look) != 1 or look[0] not in gallery_packs.LOOKS): return refuse("Esse estilo não existe.")
+        checks = {}
+    else:
+        if any(k in q and not flag(k) for k in ("preview", "signed")): return refuse("Pedido inválido.")  # never read as "unsigned"
+        checks = {"require_signed": signed}
+        if preview: checks["preview"] = True
+        else:
+            digest = q.get("digest", [])
+            if len(digest) != 1 or not re.fullmatch(r"[0-9a-fA-F]{64}", digest[0]): return refuse("Confira o pacote antes de instalar.")
+            checks["expected_digest"] = digest[0].lower()
+        if not left: return refuse("Arquivo vazio.")
+        import engine_pack  # only uploads need it
+        if left > engine_pack.MAX_PACK: return refuse(f"Arquivo grande demais (máximo {engine_pack.MAX_PACK >> 20} MB).", 413)
     fd, tmp = tempfile.mkstemp(suffix=".zip")
     try:
         with os.fdopen(fd, "wb") as f:
-            left = int(h.headers.get("Content-Length", 0))
             while left > 0:
-                b = h.rfile.read(min(left, 1 << 20))
-                if not b: break
+                try: b = h.rfile.read(min(left, 1 << 20))
+                except ConnectionError: b = b""
+                if not b:
+                    h.close_connection = True
+                    return {"error": "O envio do arquivo não terminou. Tente de novo."}, 400
                 f.write(b); left -= len(b)
-        if "example=1" in h.path: shutil.make_archive(tmp[:-4], "zip", config.EXAMPLE)
-        r, err = channels.import_engine(tmp, "overwrite=1" in h.path)
+        if look:
+            try: gallery_packs.build(look[0], tmp)
+            except OSError: return {"error": "Os arquivos desse estilo não estão nesta instalação."}, 500
+        elif flag("example"): shutil.make_archive(tmp[:-4], "zip", config.EXAMPLE)
+        r, err = channels.import_engine(tmp, overwrite, **checks)
     finally: os.remove(tmp)
     return ({"error": err[0]}, err[1]) if err else r
 
@@ -299,6 +344,42 @@ def post_setup_fix(h, body, c):  # an installer step again, from the Configuraç
     try: pcsetup.run_fix(str(body.get("step", "")))
     except ValueError as e: return {"error": str(e)}, 400
     return {"ok": True}
+
+
+@route(GET, "/api/new_version")
+def get_new_version(h, q): return {"version": support.new_version(), "page": support.PROJECT + "/releases/latest"}
+
+
+@route(GET, "/api/store_prices")
+def get_store_prices(h, q): return support.store_prices()
+
+
+@route(GET, "/api/diagnostic")
+def get_diagnostic(h, q): return {"text": support.diagnostic()}
+
+
+@route(POST, "/api/ui_error")
+def post_ui_error(h, body, c):  # an error in the page, kept for the diagnostic
+    support.log.error("page: %s", str(body.get("text", ""))[:1000])
+    return {"ok": True}
+
+
+@route(POST, "/api/open_app")
+def post_open_app(h, body, c):  # a second start of the app, maybe with a .ssengine the user double-clicked
+    if not ipaddress.ip_address(h.client_address[0]).is_loopback: return {"error": "not found"}, 404  # never from the phone
+    if body.get("pack") and not support.open_pack(str(body["pack"])): return {"error": "not a pack"}, 400
+    support.show_window()
+    return {"app": "Video Studio"}
+
+
+@route(GET, "/api/opened_pack")
+def get_opened_pack(h, q):
+    """The pack waiting to be checked: its name, then (?file=1) its bytes, once."""
+    path = support.OPENED["path"]
+    if not path or not os.path.isfile(path): return {"name": ""}
+    if q.get("file") != "1": return {"name": os.path.basename(path)}
+    support.OPENED["path"] = ""
+    return h._file(path)
 
 
 @route(POST, "/api/setup/readme")
@@ -581,10 +662,36 @@ def post_engine_export(h, body, c):
     return {"path": out, "files": n, "size": size, "warnings": warn}
 
 
+NEW_AI = ("claude", "codex", "gemini_cli")  # what the Novo canal and Nova marca forms offer
+
+
+def new_ai(body):
+    """(provider, None) or (None, answer): the AI picked in a creation form, checked before anything is created."""
+    p = body.get("provider", "claude")
+    if p in NEW_AI and p in providers.PROVIDERS: return p, None
+    return None, ({"error": config.L("Essa IA não está disponível. Escolha outra.", "This AI is not available. Pick another one.",
+                                     "Esta IA no está disponible. Elige otra.")}, 400)
+
+
+def keep_ai(c, p):
+    """Save a new channel's AI before its first conversation starts. None, or the error answer: then no conversation may
+    start, it would run on another AI. Also replaces a choice left by a deleted channel with the same id."""
+    try:
+        if providers.get(c["id"]) != p: providers.set(c["id"], p)
+    except (OSError, ValueError):
+        return {"id": c["id"], "error": config.L(
+            f"{c['name']} foi criado, mas a escolha da IA não foi salva e a conversa não começou. Recarregue o app e escolha a IA nos Ajustes.",
+            f"{c['name']} was created, but the AI choice was not saved and the conversation did not start. Reload the app and pick the AI in its settings.",
+            f"{c['name']} se creó, pero la elección de IA no se guardó y la conversación no empezó. Recarga la app y elige la IA en sus ajustes.")}, 500
+
+
 @route(POST, "/api/channel_new")
-def post_channel_new(h, body, c):  # then Claude studies the style in the conversation "<id>:_style"
+def post_channel_new(h, body, c):  # then the chosen AI studies the style in the conversation "<id>:_style"
+    ai, bad = new_ai(body)
+    if bad: return bad
     c, err = channels.new_channel(body.get("name"), body.get("refs"), body.get("prompt"))
     if err: return {"error": err[0]}, err[1]
+    if bad := keep_ai(c, ai): return bad
     try: sessions.conv(c["id"], "_style").say(automation.style_msg(c))
     except Exception as e: return {"id": c["id"], "error": str(e)}
     return {"id": c["id"]}

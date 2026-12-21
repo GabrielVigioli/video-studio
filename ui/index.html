@@ -11,15 +11,23 @@
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="player/fonts/fonts.css">
 <link rel="stylesheet" href="simple.css">
+<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="market.css">
+<link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="guided.css">
 </head>
 <body>
-<nav id="side" aria-label="Canais">
+<nav id="side" aria-label="Canais e marcas">
   <div class="brand" title="Video Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg><span class="brand-name">Video Studio</span></div>
-  <p class="side-h">Canais</p>
+  <button type="button" id="jump-open" aria-label="Buscar no Studio" title="Buscar no Studio" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+    <span>Buscar no Studio</span><kbd>Ctrl K</kbd>
+  </button>
+  <p class="side-h">Canais e marcas</p>
   <ul id="chlist"></ul>
   <button id="new-ch" class="side-item" aria-label="Novo canal">
     <span class="tile tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
-    <span class="side-text"><strong>Novo canal</strong><span>A partir de vídeos de referência ou de uma descrição</span></span>
+    <span class="side-text"><strong>Novo canal</strong><span>Estilos, referências e pacotes</span></span>
   </button>
   <button id="new-brand" class="side-item" aria-label="Nova marca">
     <span class="tile tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v10h16V10"/><path d="M3 4h18l-1.5 6a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0z"/><path d="M10 20v-5h4v5"/></svg></span>
@@ -38,6 +46,10 @@
       <span class="tile tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 15l3.5-4 3 2.5L20 7"/></svg></span>
       <span class="side-text"><strong>Canais</strong><span>Números de todos os canais conectados</span></span>
     </button>
+    <button id="go-market" class="side-item" data-view="market" aria-label="Marketplace">
+      <span class="tile tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l1 12H4z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg></span>
+      <span class="side-text"><strong>Marketplace</strong><span>Engines prontas para outros estilos</span></span>
+    </button>
     <button id="go-setup" class="side-item" data-view="setup" aria-label="Configuração">
       <span class="tile tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>
       <span class="side-text"><strong>Configuração</strong><span id="setup-sub">O que este PC precisa para fazer vídeos</span></span>
@@ -49,6 +61,14 @@
     <button id="lim-btn" class="rail-btn" popovertarget="lim-pop" aria-label="Uso do plano Claude" title="Uso do plano Claude"><span class="lim-mini"></span></button>
   </div>
 </nav>
+<dialog id="jump" aria-label="Buscar no Studio">
+  <div class="jump-head">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+    <input id="jump-q" type="search" autocomplete="off" autofocus placeholder="Buscar canais, marcas ou páginas" aria-label="Buscar no Studio" aria-controls="jump-list">
+    <button id="jump-close" class="ghost icon" type="button" aria-label="Fechar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="jump-list"></div>
+</dialog>
 <div id="lim-pop" class="pop" popover aria-label="Uso do plano">
   <p class="pop-title">Uso do plano Claude</p>
   <div id="limits" title="Uso do seu plano Claude, somando todas as sessões. Atualiza quando uma sessão do app responde."></div>
@@ -94,6 +114,11 @@
     <div id="study" hidden></div>
     <div class="ch-home">
       <div class="ch-main">
+        <section id="guided" aria-labelledby="gd-title" hidden></section>
+        <button type="button" id="engine-preview" aria-haspopup="dialog" hidden>
+          <span class="starter-art" aria-hidden="true"><span class="starter-play"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></span></span>
+          <span class="engine-preview-t"><strong>Assistir ao exemplo</strong> <small id="engine-preview-name" class="no-i18n"></small></span>
+        </button>
         <h2 class="sec-h">Em produção <span id="eplist-n" class="tabn"></span></h2>
         <div id="eplist" class="erows"></div>
         <details id="postados" open><summary>Postados <span></span></summary><div id="eplist-posted" class="grid dense"></div>
@@ -106,7 +131,7 @@
     <div class="ed-head">
       <button type="button" id="ed-back" title="Volta para a página do episódio"><span aria-hidden="true">←</span> <span id="ed-back-l">Teste</span></button>
       <h2>Revisar</h2>
-      <p>Assista, deixe notas nos quadros e mande ao Claude.</p>
+      <p>Assista, deixe notas nos quadros e envie na conversa.</p>
       <span class="spacer"></span>
       <button type="button" class="ghost small" id="ed-fq" hidden title="O engine renderiza este instante como um quadro solto">Renderizar quadro</button>
       <label class="ed-sel"><span class="sr">Versão</span><select id="ed-ver" title="Versão do vídeo"></select></label>
@@ -181,7 +206,7 @@
           </form>
           <ol id="ed-notes" class="ed-notes"></ol>
           <p id="ed-send-why" class="ed-send-why" hidden></p>
-          <button type="button" class="primary ed-send" id="ed-send" title="Manda as notas abertas para a conversa deste episódio">Mandar ao Claude</button>
+          <button type="button" class="primary ed-send" id="ed-send" title="Manda as notas abertas para a conversa deste episódio">Enviar notas</button>
         </div>
         <div id="ed-pane-fx" class="ed-pane" role="tabpanel" aria-labelledby="ed-tab-fx" hidden>
           <input type="search" id="ed-fx-q" placeholder="Buscar: porta, passo, whoosh…" aria-label="Buscar efeito">
@@ -207,20 +232,43 @@
 
   <section id="entregas" class="view" hidden>
     <div id="welcome" class="welcome" hidden>
-      <h2>Bem-vindo ao Video Studio</h2>
-      <p>Cada canal é uma série de vídeos com o seu estilo, vertical ou horizontal. O Claude escreve o roteiro, narra, renderiza e monta; você revisa e aprova cada etapa.</p>
-      <p>Comece pelo canal de exemplo: ele faz um Short simples em poucos minutos, em 3D, e mostra o caminho inteiro.</p>
-      <div class="welcome-act"><button id="wel-example" class="primary">Abrir o canal de exemplo</button><button id="wel-new">Criar o meu canal</button>
-        <button id="wel-brand">Fazer vídeos da minha empresa</button></div>
+      <h2>Crie seu primeiro canal</h2>
+      <p class="wel-cost">O Video Studio original é gratuito. Criar um vídeo seu com IA exige uma conta do Claude, do ChatGPT (Codex) ou do Google (Gemini CLI), que pode ter custos.</p>
+      <div id="wel-status" class="wel-status wait">
+        <span class="s-ic" aria-hidden="true"></span>
+        <p role="status"><span id="wel-status-t">Verificando este PC…</span> <small id="wel-status-s"></small></p>
+        <button type="button" id="wel-recheck" class="ghost small" hidden>Tentar de novo</button>
+        <button type="button" id="wel-setup" class="small">Configurar</button>
+      </div>
+      <div class="starter-row">
+        <button type="button" id="wel-preview" aria-haspopup="dialog">
+          <span class="starter-art" aria-hidden="true">
+            <svg viewBox="0 0 120 76"><path fill="#f7b27a" d="M60 10l24 12-24 12-24-12z"/><path fill="#f28b3c" d="M36 22l24 12v26L36 48z"/><path fill="#b95f1f" d="M84 22L60 34v26l24-12z"/><path fill="#9fd0f4" d="M22 42l12 6-12 6-12-6z"/><path fill="#5aa9e6" d="M10 48l12 6v13l-12-6z"/><path fill="#33719f" d="M34 48l-12 6v13l12-6z"/><path fill="#94dfbd" d="M98 42l12 6-12 6-12-6z"/><path fill="#4cc38a" d="M86 48l12 6v13l-12-6z"/><path fill="#2c8259" d="M110 48l-12 6v13l12-6z"/></svg>
+            <span class="starter-play"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></span>
+          </span>
+          <span>Ver exemplo</span>
+        </button>
+        <div class="starter-t"><strong>Comece pelo Starter 3D</strong><p>Veja um Short curto, narrado em inglês. É grátis, sem login, e não cria nada. Depois abra o canal incluído e faça o seu.</p></div>
+        <button id="wel-example" class="primary">Abrir o canal de exemplo</button>
+      </div>
+      <p class="look-intro">Escolha um estilo para instalar um canal com exemplo ou personalizar o seu.</p>
+      <div id="wel-looks" class="look-grid" role="group" aria-label="Direções visuais"></div>
+      <div class="welcome-act">
+        <button id="wel-new">Começar do zero</button>
+        <button id="wel-brand"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10M3 4h18l1 5a5 5 0 0 1-5 2 6 6 0 0 1-10 0 5 5 0 0 1-5-2zM10 20v-5h4v5"/></svg>Nova marca</button>
+        <button id="wel-market"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 12H4z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg>Ver mais estilos no Marketplace</button>
+        <button type="button" id="wel-install" aria-haspopup="dialog">Instalar estilo baixado</button>
+      </div>
     </div>
     <div class="prod-bar"><div id="prod-seg" class="seg" role="tablist" aria-label="Etapa dos episódios"></div><div id="ent-filter" class="ent-chips" role="group" aria-label="Filtrar por canal"></div>
       <input id="prod-q" type="search" placeholder="Buscar por título" aria-label="Buscar por título" hidden></div>
     <div class="view-head">
-      <p>Cada episódio entregue fica em <code id="ent-path">shorts_studio\deliveries\&lt;channel&gt;\&lt;episode&gt;</code>. Os arquivos são os mesmos das pastas dos projetos, sem ocupar espaço a mais.</p>
+      <p>Cada episódio entregue fica em <code id="ent-path">videos\&lt;channel&gt;\&lt;episode&gt;\entrega</code>. Abra pelo menu do episódio. A pasta de entregas guarda os episódios antigos.</p>
       <button id="open-entregas">Abrir pasta de entregas</button>
     </div>
     <div id="allentregas"></div>
   </section>
+  <section id="market" class="view" hidden></section>
   <section id="overview" class="view" hidden><div id="ovall"></div></section>
   <section id="ideas" class="view" hidden aria-label="Ideias"></section>
   <section id="setup" class="view" hidden aria-label="Configuração"></section>
@@ -230,7 +278,8 @@
 <section id="chat" aria-label="Claude">
   <div id="c-grip" title="Arraste para mudar a largura. Duplo clique volta ao padrão."></div>
   <div class="chat-head">
-    <strong>Claude</strong>
+    <button id="chat-close" class="ghost icon" type="button" aria-label="Fechar painel do Claude" title="Fechar painel do Claude"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <strong id="chat-name" class="no-i18n">Claude</strong>
     <span id="state" class="tally">pronto</span>
     <span id="chat-who" class="chat-who"></span>
     <span class="spacer"></span>
@@ -238,15 +287,16 @@
     <button id="chat-more" class="ghost icon" popovertarget="chat-menu" title="Modelo, esforço, som de aviso e custo" aria-label="Opções do Claude"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg></button>
   </div>
   <div id="chat-menu" class="pop" popover aria-label="Opções do Claude">
-    <label class="field"><span>Modelo</span>
+    <div class="field" id="f-ai-model" hidden><span>Modelo</span><span id="ai-model" class="no-i18n"></span></div>
+    <label class="field" id="f-model"><span>Modelo</span>
       <select id="model" title="Modelo da conversa deste canal">
-        <option value="opus">Opus</option>
-        <option value="sonnet">Sonnet</option>
+        <option value="claude-opus-5-6">Opus 5.6</option>
+        <option value="claude-sonnet-5-6">Sonnet 5.6</option>
         <option value="haiku">Haiku</option>
-        <option value="fable">Fable</option>
+        <option value="claude-fable-5-2">Fable</option>
       </select>
     </label>
-    <label class="field"><span>Esforço</span>
+    <label class="field" id="f-effort"><span>Esforço</span>
       <select id="effort" title="Quanto o Claude pensa antes de agir. Mais esforço demora e gasta mais.">
         <option value="low">Baixo</option>
         <option value="medium">Médio</option>
@@ -256,13 +306,14 @@
       </select>
     </label>
     <label class="field"><span>Som de aviso</span><input type="checkbox" id="chime-on" title="Toca um som curto quando o Claude espera você e o app não está na frente"></label>
-    <div class="field"><span>Custo</span><span id="cost" title="Custo estimado da conversa deste episódio">US$ 0,00</span></div>
+    <div class="field" id="f-cost"><span>Custo</span><span id="cost" title="Custo estimado da conversa deste episódio">US$ 0,00</span></div>
     <button id="ch-settings" class="ghost">Ajustes do canal: IA, conectores e skills</button>
   </div>
   <div id="msgs-wrap"></div>
   <form id="composer">
     <div id="sugg" class="sugg" role="group" aria-label="Sugestões para o Claude"></div>
-    <textarea id="input" rows="3" aria-label="Mensagem para o Claude"></textarea>
+    <textarea id="input" rows="3" aria-label="Mensagem para o Claude" aria-describedby="send-note"></textarea>
+    <p id="send-note" role="status" hidden></p>
     <div class="row">
       <span class="kbd" title="Enter envia. Shift+Enter quebra a linha. Ctrl+C para o Claude.">Enter envia · Shift+Enter nova linha</span>
       <button type="button" id="stop" class="ghost" hidden>Parar</button>
@@ -278,10 +329,30 @@
 <dialog id="newch" aria-labelledby="newch-title">
   <form id="newch-form" method="dialog" novalidate>
     <div class="dlg-head"><strong id="newch-title">Novo canal</strong><button type="button" id="newch-close" class="ghost icon" aria-label="Fechar" title="Fechar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <p class="dlg-note">O Claude estuda o estilo a partir de vídeos de referência, de uma descrição ou dos dois, e escreve um relatório. Você aprova o estilo e o canal fica pronto para episódios.</p>
+    <p class="dlg-note">Você aprova o estilo antes do primeiro episódio. A IA pede autorização para downloads grandes e uso de créditos.</p>
+    <div class="look-picker">
+      <div class="look-heading"><strong>Direção visual</strong><button class="link" id="look-clear" type="button" hidden>Limpar seleção</button></div>
+      <div id="new-looks" class="look-grid" role="group" aria-label="Direções visuais"></div>
+      <p class="look-note" aria-live="polite" id="look-note">Escolha um estilo e instale a engine pronta, ou preencha os campos abaixo para a IA criar um canal personalizado.</p>
+      <div id="look-engine" class="look-engine" role="group" aria-labelledby="look-engine-t" hidden>
+        <div><strong id="look-engine-t">Engine pronta, com um episódio de exemplo</strong><p id="look-engine-d"></p></div>
+        <button type="button" class="primary" id="look-install" aria-describedby="look-engine-d">Instalar engine</button>
+      </div>
+    </div>
+    <div class="channel-fields">
     <label class="nf"><span>Nome</span><input name="name" maxlength="40" autocomplete="off" placeholder="Ex.: Contos Rápidos" required></label>
     <label class="nf"><span>Canais ou vídeos de referência</span><textarea name="refs" rows="3" placeholder="Cole links do YouTube, um por linha" title="Também aceita o caminho de um mp4 ou de uma pasta neste PC"></textarea></label>
     <label class="nf"><span>Como são os vídeos deste canal?</span><textarea name="prompt" rows="3" placeholder="Ex.: histórias curtas de golpes espertos, narradas em inglês, com bonecos 2D"></textarea></label>
+    <div class="nf" id="newch-ai" style="grid-column: 1 / -1"><span id="newch-ai-l">IA deste canal</span>
+      <div class="seg nf-vis no-i18n" role="radiogroup" aria-labelledby="newch-ai-l" aria-describedby="newch-ai-d">
+        <label><input type="radio" name="provider" value="claude" checked><span>Claude</span></label>
+        <label><input type="radio" name="provider" value="codex"><span>ChatGPT · Codex</span></label>
+        <label><input type="radio" name="provider" value="gemini_cli"><span>Gemini CLI</span></label>
+      </div>
+      <small id="newch-ai-d">Cada opção usa a sua própria conta neste PC. Conecte em Configuração.</small></div>
+    </div>
+    <div class="sty-panel">
+    <label class="sty-chk sty-use"><input type="checkbox" name="sty_on" id="sty-on"><span>Aplicar cores, fonte e movimento</span></label>
     <details class="sty" id="sty">
       <summary><span><strong>Meu estilo</strong><small>Sem referência? Escolha as cores, a fonte e o movimento, e veja na hora como fica.</small></span></summary>
       <div class="sty-body">
@@ -318,10 +389,17 @@
         <div class="sty-prev no-i18n" aria-hidden="true"><div class="sty-frame"><div class="sty-ball"></div><span class="sty-lab"></span><div class="sty-cap"></div></div></div>
       </div>
     </details>
-    <p class="nf-help">Preencha as referências, a descrição, o Meu estilo, ou mais de um. Downloads grandes ou gastos de créditos, o Claude pergunta antes. Sem ideia? <button type="button" class="link" id="newch-example" title="Instala o canal de exemplo: fatos narrados com a voz grátis do Windows e legendas, só com ffmpeg">Comece por um canal de exemplo.</button></p>
+    </div>
+    <p class="nf-help">Prefere uma engine pronta? <button type="button" class="link" id="newch-example">Abrir Starter 3D</button></p>
     <p class="nf-err" role="alert"></p>
     <div class="nf-acts"><button type="button" class="link" id="newch-import" style="margin-right:auto" title="Instala um pacote de engine (.zip ou .ssengine) como canal">Importar um canal pronto…</button><input type="file" id="newch-file" accept=".zip,.ssengine" hidden><button type="button" class="ghost" id="newch-cancel">Cancelar</button><button type="submit" class="primary" id="newch-ok">Criar canal</button></div>
   </form>
+</dialog>
+<dialog id="starter-preview" aria-labelledby="starter-title">
+  <div class="dlg-head"><strong id="starter-title">Exemplo do Starter 3D</strong><button type="button" id="starter-close" class="ghost icon" aria-label="Fechar" title="Fechar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <video id="starter-video" src="/gallery/starter-demo.mp4" controls playsinline preload="none" disablepictureinpicture disableremoteplayback aria-labelledby="starter-title"></video>
+  <p class="nf-err" id="starter-err" role="alert"></p>
+  <p class="dlg-note">Narração e legendas em inglês. Assistir não usa sua conta nem cria nada.</p>
 </dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <script src="lang/en.js"></script>
@@ -330,6 +408,9 @@
 <script src="sketch.js"></script>
 <script src="editor.js"></script>
 <script src="app.js"></script>
+<script src="gallery.js"></script>
+<script src="guided.js"></script>
+<script src="market.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="chset.js"></script>
 <script src="timeline.js"></script>
@@ -337,5 +418,6 @@
 <script src="simple.js"></script>
 <script src="extras.js"></script>
 <script src="analytics.js"></script>
+<script src="workspace.js"></script>
 </body>
 </html>

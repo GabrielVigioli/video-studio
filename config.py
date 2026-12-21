@@ -6,6 +6,7 @@ import editor, system
 import urllib.request
 import ipaddress, json, os, re
 
+VERSION = "1.4.0"  # the installer's AppVer says the same (test_support.py checks)
 ROOT = os.path.dirname(os.path.abspath(__file__))
 UI = os.path.join(ROOT, "ui")
 LOGS = os.path.join(ROOT, "logs")
@@ -16,6 +17,8 @@ VIDEOS = os.path.join(ROOT, "videos")  # one folder per channel, its episodes in
 SFX = next((d for d in (os.path.join(VIDEOS, "SFX"), os.path.join(DESK, "SFX")) if os.path.isdir(d)), os.path.join(VIDEOS, "SFX"))  # sound effects library
 editor.SFX_DIR = SFX  # cue urls in the Editor timeline point into the same library /file serves
 PORT = int(os.environ.get("SS_PORT", 8765))
+STORE_URL = os.environ.get("SS_STORE_URL", "https://videostudio-engines.pages.dev").rstrip("/")  # the engine store's site, opened by the Marketplace page. Empty: the page hides the links
+if not re.fullmatch(r"https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+", STORE_URL): STORE_URL = ""  # an origin only; http is for local tests
 # phone access: remote.json ({"token", "ntfy"}, made by `python app.py --remote`) turns it on; user data, kept out of git.
 # Only Tailscale addresses get in (WireGuard-encrypted, no open router port), and only with the token; this PC needs neither.
 REMOTE_FILE = os.path.join(ROOT, "remote.json")

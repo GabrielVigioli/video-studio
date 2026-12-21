@@ -1,0 +1,28 @@
+{
+  "1": {
+    "preset": "data", "kicker": "Equatorial diameter", "title": "How wide is Mars?", "unit": "km",
+    "items": [{"id": "mars", "name": "Mars", "value": 6792}, {"id": "earth", "name": "Earth", "value": 12756}, {"id": "venus", "name": "Venus", "value": 12104}],
+    "reveal": [{"id": "mars", "at": 0}, {"id": "earth", "at": "34%"}],
+    "highlight": ["mars"],
+    "compare": {"a": "mars", "b": "earth", "mode": "percent", "at": "60%", "text": "of Earth's\nwidth"},
+    "source": "NASA Planetary Fact Sheet"
+  },
+  "2": {
+    "preset": "data", "kicker": "Equatorial diameter", "title": "Venus comes close", "unit": "km",
+    "items": [{"id": "mars", "name": "Mars", "value": 6792}, {"id": "earth", "name": "Earth", "value": 12756}, {"id": "venus", "name": "Venus", "value": 12104}],
+    "shown": ["mars", "earth"],
+    "reveal": [{"id": "venus", "at": 0.05}],
+    "highlight": ["venus"],
+    "compare": {"a": "venus", "b": "earth", "mode": "difference", "at": "46%", "text": "narrower\nthan Earth"},
+    "source": "NASA Planetary Fact Sheet"
+  },
+  "3": {
+    "preset": "data", "kicker": "Equatorial diameter", "title": "One honest scale", "unit": "km",
+    "items": [{"id": "mars", "name": "Mars", "value": 6792}, {"id": "earth", "name": "Earth", "value": 12756}, {"id": "venus", "name": "Venus", "value": 12104}],
+    "shown": ["mars", "earth", "venus"],
+    "order": {"at": 0.1},
+    "highlight": [{"at": 0, "ids": ["mars", "earth", "venus"]}, {"at": "32%", "ids": ["earth", "venus"]}, {"at": "64%", "ids": ["mars"]}],
+    "compare": {"a": "mars", "b": "earth", "mode": "difference", "at": "66%", "text": "between Mars\nand Earth"},
+    "source": "NASA Planetary Fact Sheet"
+  }
+}

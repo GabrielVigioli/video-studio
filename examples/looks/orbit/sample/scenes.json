@@ -1,0 +1,6 @@
+{
+  "1": {"preset": "science", "view": "side", "moon": [-1.9, 0]},
+  "2": {"preset": "science", "view": ["side", "align"], "moon": 0, "yaw": 106,
+        "labels": [{"text": "Corona", "on": "corona", "at": 2.8, "big": false}]},
+  "3": {"preset": "science", "view": "align", "moon": [0, 1.15]}
+}

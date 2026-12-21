@@ -20,18 +20,47 @@ function Find-Python {
 }
 function Find-Claude { (Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1).Source }  # claude.exe (native) or claude.cmd (npm)
 function Install-Winget($id) {
+    # --source winget: without it winget also asks the Microsoft Store, and one Store error stops the install (seen on a clean Windows)
     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw 'winget is missing: install "App Installer" from the Microsoft Store' }
-    winget install -e --id $id --scope user --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+    winget install -e --id $id --source winget --scope user --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
     if ($LASTEXITCODE -ne 0) {  # some packages have no user scope
-        winget install -e --id $id --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+        winget install -e --id $id --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
     }
     # -1978335189 = already installed / no newer version
     if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) { throw "winget $id failed ($LASTEXITCODE)" }
 }
 
+function Install-Python {
+    # python.org's own zip instead of its installer: Smart App Control on a new Windows 11 holds each MSI package for 2 minutes.
+    # New version: take url and sha256 of "pythoncore-3.13-64" from https://www.python.org/ftp/python/index-windows.json
+    $url = 'https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.zip'
+    $sha = 'b26ca4b4ee51e157836049934d2b8eabd55939be296f3130254251b6df96ec2f'
+    $dir = "$env:LOCALAPPDATA\Programs\Python\Python313-VideoStudio"
+    $zip = Join-Path $env:TEMP 'video-studio-python.zip'
+    $ProgressPreference = 'SilentlyContinue'  # the progress bar makes the download many times slower
+    Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { Remove-Item $zip; throw 'Python download is damaged' }
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $dir
+    if ($LASTEXITCODE -ne 0) { throw 'Python did not unpack' }
+    Remove-Item $zip
+    & "$dir\python.exe" -m pip --version
+    if ($LASTEXITCODE -ne 0) { throw 'Python does not run' }
+    # first on the user's PATH, before the Microsoft Store stub; read raw so entries like %USERPROFILE% stay as they are
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $old = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    if (($old -split ';') -notcontains $dir) { $key.SetValue('Path', "$dir;$dir\Scripts;$old", 'ExpandString') }
+    $key.Close()
+    [Environment]::SetEnvironmentVariable('VideoStudioSetup', $null, 'User')  # tells the open programs that PATH changed
+}
+
 try {
     switch ($Step) {
-        'python' { if (-not (Find-Python)) { Install-Winget 'Python.Python.3.13' } }
+        'python' {
+            if (-not (Find-Python)) {
+                try { Install-Python } catch { Write-Output "zip: $_"; Install-Winget 'Python.Python.3.13' }
+            }
+        }
         'webview' {
             $py = Find-Python; if (-not $py) { throw 'Python not found' }
             & $py -m pip install --user --disable-pip-version-check --no-cache-dir -r (Join-Path $App 'requirements.txt')  # no cache: setup cannot follow a junctioned pip cache (WinError 448)
@@ -57,6 +86,13 @@ try {
                 $l.IconLocation = (Join-Path $App 'ui\icon.ico') + ',0'; $l.Description = 'Video Studio'
                 $l.Save()
             }
+            # a double click on a downloaded style opens it in the app. For this user only; the uninstaller takes it out
+            $classes = 'HKCU:\Software\Classes'
+            foreach ($key in '.ssengine', 'VideoStudio.Style\DefaultIcon', 'VideoStudio.Style\shell\open\command') { New-Item -Force "$classes\$key" | Out-Null }
+            Set-Item "$classes\.ssengine" 'VideoStudio.Style'
+            Set-Item "$classes\VideoStudio.Style" 'Video Studio style'
+            Set-Item "$classes\VideoStudio.Style\DefaultIcon" "$(Join-Path $App 'ui\icon.ico'),0"
+            Set-Item "$classes\VideoStudio.Style\shell\open\command" "`"$pyw`" `"$(Join-Path $App 'app.py')`" `"%1`""
         }
         'login' {  # Claude subscription login: a small window shows the link, the browser opens on claude.ai
             $c = Find-Claude; if (-not $c) { throw 'Claude Code not found' }

@@ -1,8 +1,8 @@
-; Video Studio setup: a step-by-step wizard that copies the app and installs what it needs
+﻿; Video Studio setup: a step-by-step wizard that copies the app and installs what it needs
 ; (Python 3.13 + pywebview, ffmpeg, yt-dlp, Claude Code), then makes the shortcuts.
 ; Build: "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ShortsStudio.iss  ->  installer\Output\VideoStudioSetup.exe
 
-#define AppVer "1.3.1"
+#define AppVer "1.4.0"
 
 ; The app passes its own tests before it is packed: check.py, test_*.py and a first boot, on a clean copy of the tracked files.
 ; To work on the installer alone: ISCC /DNoSmoke installer\ShortsStudio.iss
@@ -29,6 +29,7 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 ShowLanguageDialog=auto
+ChangesAssociations=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
@@ -38,9 +39,9 @@ Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Messages]
-en.WelcomeLabel2=This installs Video Studio, a desktop studio for making YouTube videos, Shorts and long-form, with Claude Code.%n%nIt also installs what the app needs, skipping what this PC already has:%n  • Python 3.13 and pywebview%n  • ffmpeg (thumbnails, waveforms)%n  • yt-dlp (style references from YouTube)%n  • Claude Code%n%nYou need an internet connection and a Claude account.
-pt.WelcomeLabel2=Isto instala o Video Studio, um estúdio para fazer vídeos do YouTube, Shorts e longos, com o Claude Code.%n%nTambém instala o que o app precisa, pulando o que este PC já tem:%n  • Python 3.13 e pywebview%n  • ffmpeg (miniaturas, ondas de áudio)%n  • yt-dlp (referências de estilo do YouTube)%n  • Claude Code%n%nPrecisa de internet e de uma conta do Claude.
-es.WelcomeLabel2=Esto instala Video Studio, un estudio para hacer vídeos de YouTube, Shorts y largos, con Claude Code.%n%nTambién instala lo que la app necesita, saltando lo que esta PC ya tiene:%n  • Python 3.13 y pywebview%n  • ffmpeg (miniaturas, ondas de audio)%n  • yt-dlp (referencias de estilo de YouTube)%n  • Claude Code%n%nNecesitas internet y una cuenta de Claude.
+en.WelcomeLabel2=This installs Video Studio, a desktop studio for making YouTube videos, Shorts and long-form, with Claude Code.%n%nIt also installs what the app needs, skipping what this PC already has:%n  • Python 3.13 and pywebview%n  • ffmpeg (thumbnails, waveforms)%n  • yt-dlp (style references from YouTube)%n  • Claude Code%n%nInstallation requires internet access. You can choose your AI account in the app.
+pt.WelcomeLabel2=Isto instala o Video Studio, um estúdio para fazer vídeos do YouTube, Shorts e longos, com o Claude Code.%n%nTambém instala o que o app precisa, pulando o que este PC já tem:%n  • Python 3.13 e pywebview%n  • ffmpeg (miniaturas, ondas de áudio)%n  • yt-dlp (referências de estilo do YouTube)%n  • Claude Code%n%nA instalação precisa de internet. Você pode escolher a conta de IA no app.
+es.WelcomeLabel2=Esto instala Video Studio, un estudio para hacer vídeos de YouTube, Shorts y largos, con Claude Code.%n%nTambién instala lo que la app necesita, saltando lo que esta PC ya tiene:%n  • Python 3.13 y pywebview%n  • ffmpeg (miniaturas, ondas de audio)%n  • yt-dlp (referencias de estilo de YouTube)%n  • Claude Code%n%nLa instalación requiere internet. Puedes elegir tu cuenta de IA en la aplicación.
 
 [CustomMessages]
 en.StPython=Installing Python 3.13…
@@ -67,15 +68,15 @@ es.Failed=Algunas partes no se instalaron:%1%n%nLa app puede no funcionar hasta 
 en.Memo=Also installs (skips what this PC has): Python 3.13, pywebview, ffmpeg, yt-dlp, Claude Code. Shortcuts on the desktop and in the Start menu.
 pt.Memo=Também instala (pula o que o PC já tem): Python 3.13, pywebview, ffmpeg, yt-dlp, Claude Code. Atalhos na área de trabalho e no menu Iniciar.
 es.Memo=También instala (salta lo que la PC ya tiene): Python 3.13, pywebview, ffmpeg, yt-dlp, Claude Code. Accesos directos en el escritorio y el menú Inicio.
-en.AuthTitle=Connect your Claude plan
-pt.AuthTitle=Conectar o seu plano do Claude
-es.AuthTitle=Conectar tu plan de Claude
-en.AuthSub=Video Studio works through Claude Code with your own Claude account.
-pt.AuthSub=O Video Studio trabalha pelo Claude Code com a sua própria conta do Claude.
-es.AuthSub=Video Studio trabaja con Claude Code usando tu propia cuenta de Claude.
-en.AuthSteps=It uses your Claude Pro or Max plan. No API key, no extra billing.%n%n1. Click Connect to Claude. A small window opens and the browser goes to claude.ai.%n2. Sign in to your Claude account and click Authorize.%n3. Come back here and click Check. When it says Connected, click Next.%n%nNo plan yet? Get one at claude.com/pricing, then click Connect.
-pt.AuthSteps=Ele usa o seu plano Claude Pro ou Max. Sem chave de API, sem cobrança extra.%n%n1. Clique em Conectar ao Claude. Uma janelinha abre e o navegador vai para o claude.ai.%n2. Entre na sua conta do Claude e clique em Autorizar.%n3. Volte aqui e clique em Verificar. Quando aparecer Conectado, clique em Avançar.%n%nAinda não tem plano? Assine em claude.com/pricing e depois clique em Conectar.
-es.AuthSteps=Usa tu plan Claude Pro o Max. Sin clave de API, sin cobros extra.%n%n1. Haz clic en Conectar a Claude. Se abre una ventanita y el navegador va a claude.ai.%n2. Inicia sesión en tu cuenta de Claude y haz clic en Autorizar.%n3. Vuelve aquí y haz clic en Verificar. Cuando diga Conectado, haz clic en Siguiente.%n%n¿Aún no tienes plan? Suscríbete en claude.com/pricing y luego haz clic en Conectar.
+en.AuthTitle=Connect Claude (optional)
+pt.AuthTitle=Conectar o Claude (opcional)
+es.AuthTitle=Conectar Claude (opcional)
+en.AuthSub=You can also set up ChatGPT (Codex) or Gemini CLI in Video Studio.
+pt.AuthSub=Você também pode configurar ChatGPT (Codex) ou Gemini CLI no Video Studio.
+es.AuthSub=También puedes configurar ChatGPT (Codex) o Gemini CLI en Video Studio.
+en.AuthSteps=To use another assistant, click Next and choose AI accounts in Settings.%n%nTo use Claude Code, click Connect to Claude. Sign in in the browser and authorize the connection. Then return here, click Check and continue.
+pt.AuthSteps=Para usar outra IA, clique em Avançar e depois abra Contas de IA em Configuração.%n%nPara usar o Claude Code, clique em Conectar ao Claude. Entre pelo navegador e autorize a conexão. Volte aqui, clique em Verificar e avance.
+es.AuthSteps=Para usar otra IA, pulsa Siguiente y abre Cuentas de IA en Configuración.%n%nPara usar Claude Code, pulsa Conectar a Claude. Inicia sesión en el navegador y autoriza la conexión. Vuelve aquí, pulsa Verificar y continúa.
 en.Connect=Connect to Claude
 pt.Connect=Conectar ao Claude
 es.Connect=Conectar a Claude
@@ -91,16 +92,13 @@ es.StNo=Todavía no conectado.
 en.StWait=Waiting for the login in the browser… When you are done there, click Check.
 pt.StWait=Esperando o login no navegador… Quando terminar lá, clique em Verificar.
 es.StWait=Esperando el inicio de sesión en el navegador… Cuando termines allí, haz clic en Verificar.
-en.AuthSkip=Claude is not connected yet. Video Studio needs it to make videos.%n%nContinue anyway? You can connect later by running "claude auth login" in a terminal.
-pt.AuthSkip=O Claude ainda não está conectado. O Video Studio precisa dele para fazer os vídeos.%n%nContinuar mesmo assim? Dá para conectar depois rodando "claude auth login" num terminal.
-es.AuthSkip=Claude todavía no está conectado. Video Studio lo necesita para hacer los videos.%n%n¿Continuar de todos modos? Puedes conectarte después ejecutando "claude auth login" en una terminal.
 en.Launch=Open Video Studio
 pt.Launch=Abrir o Video Studio
 es.Launch=Abrir Video Studio
 
 [Files]
 Source: "..\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; \
-  Excludes: ".git\*,.gitignore,check.py,test_*.py,make_icon.py,docs\*,.superpowers\*,.github\*,installer\Output\*,videos\*,deliveries\*,entregas\*,logs\*,.claude\*,__pycache__\*,*.pyc,channels.json,prefs.json,HANDOFF.md,dar_permissoes.py,menos_perguntas.py,modo_auto.py,refinar_perguntas.py,mover_videos.ps1,keys.json,remote.json,youtube.json,instagram.json,exports\*,my_channels.py,research\*,.serena\*,installer\smoke.py"
+  Excludes: ".git\*,.gitignore,check.py,test_*.py,make_icon.py,docs\*,.superpowers\*,.github\*,installer\Output\*,videos\*,deliveries\*,entregas\*,logs\*,.claude\*,__pycache__\*,*.pyc,channels.json,prefs.json,HANDOFF.md,dar_permissoes.py,menos_perguntas.py,modo_auto.py,refinar_perguntas.py,mover_videos.ps1,keys.json,remote.json,youtube.json,instagram.json,exports\*,my_channels.py,research\*,.serena\*,installer\smoke.py,installer\check_distribution.py,site\*,commerce\*,.wrangler\*,viral_engines\*,node_modules\*,.dev.vars*,.env*,*.env,*.pem,*.key,*.pfx,*.p12,*.zip,*.ssengine,.channels-*.tmp,.engine-install*.json,.engine-install*.tmp,.studio.lock,.ss-install-*\*"
 
 [Run]
 ; Opened through the 64-bit cmd, not by Setup itself: Setup is a 32-bit program, and a 32-bit program reads a shortcut to
@@ -111,6 +109,11 @@ Filename: "{sys}\cmd.exe"; Parameters: "/c start """" ""{userprograms}\Video Stu
 Type: files; Name: "{userdesktop}\Video Studio.lnk"
 Type: files; Name: "{userprograms}\Video Studio.lnk"
 Type: filesandordirs; Name: "{app}\__pycache__"
+
+[Registry]
+; deps.ps1 writes these, because only it knows where Python is; here they are only taken out with the app
+Root: HKCU; Subkey: "Software\Classes\.ssengine"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\VideoStudio.Style"; Flags: uninsdeletekey dontcreatekey
 
 [Code]
 var
@@ -193,14 +196,7 @@ begin
   if CurPageID = AuthPage.ID then CheckAuth;
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
-begin
-  Result := True;
-  if (CurPageID = AuthPage.ID) and not Connected then begin
-    CheckAuth;
-    if not Connected then Result := MsgBox(CustomMessage('AuthSkip'), mbConfirmation, MB_YESNO) = IDYES;
-  end;
-end;
+
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
@@ -231,5 +227,5 @@ begin
   if not RunStep('shortcuts', CustomMessage('StShortcuts')) then Failed := Failed + #13#10 + '  • Shortcuts';
   WizardForm.ProgressGauge.Style := npbstNormal;
   if Failed <> '' then
-    MsgBox(FmtMessage(CustomMessage('Failed'), [Failed, ExpandConstant('{app}\logs\install.log')]), mbError, MB_OK);
+    SuppressibleMsgBox(FmtMessage(CustomMessage('Failed'), [Failed, ExpandConstant('{app}\logs\install.log')]), mbError, MB_OK, IDOK);
 end;

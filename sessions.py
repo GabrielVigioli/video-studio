@@ -1,6 +1,7 @@
 """Claude Code: one headless session per episode, its events to the UI, its transcripts on disk and the plan limits.
+A channel on Codex or Gemini CLI keeps the same conversation object, with native_chat.py running the program instead.
 """
-import config, episodes, analytics, automation, system, providers, connectors, brandscan
+import config, episodes, analytics, automation, system, providers, connectors, brandscan, native_chat
 import atexit, glob, json, os, queue, re, shutil, subprocess, tempfile, threading, time
 from datetime import datetime
 from urllib.parse import urlsplit
@@ -53,7 +54,7 @@ def summarize(name, inp):
 
 def tail_console(sid, task, title):
     """A console that follows a background task's output file, written by Claude Code under %TEMP%\\claude."""
-    q = lambda s: s.replace("'", "''")
+    q = lambda s: re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", s)  # PowerShell ends a '...' string at a curly quote too
     pat = os.path.join(tempfile.gettempdir(), "claude", "*", sid, "tasks", task + ".output")
     ps = (f"$host.UI.RawUI.WindowTitle = '{q(title)}'; "
           f"while (-not ($f = Get-ChildItem '{q(pat)}' -ErrorAction SilentlyContinue | Select-Object -First 1)) {{ Start-Sleep 1 }}; "
@@ -185,8 +186,10 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NOWIN = system.NOWIN
 class Claude:
     """Headless Claude Code. Restarts with --resume when the process ends."""
-    def __init__(self, ch, ep=None, model="opus", effort="high"):
+    def __init__(self, ch, ep=None, model="claude-opus-5-6", effort="high"):
         self.ch, self.cwd, self.model, self.effort = ch, ch["cwd"], model, effort
+        self.native = None      # the native_chat.Native of this conversation, the last one even after it ended; also the proc
+        self.launching = False  # a message is on its way to a Claude that is not up yet
         self.proc, self.session_id, self.wlock, self.n = None, None, threading.Lock(), 0
         self.pending = {}  # permission request id -> tool input, needed for the allow reply
         self.tasks = {}    # subagent task_id -> its Agent tool_use id (the node id in the UI)
@@ -201,6 +204,17 @@ class Claude:
 
     @property
     def key(self): return f"{self.ch['id']}:{self.ep or 'new'}"
+
+    @property
+    def session_id(self):
+        """Claude's session id. A native conversation under way has none, only a mark that it exists: the queue and the
+        new-episode button ask that. _remember never saves the mark and nothing resumes it."""
+        return "native" if self.native else self._sid
+
+    @session_id.setter
+    def session_id(self, sid): self._sid = sid
+
+    def is_native(self): return providers.native(providers.get(self.ch["id"]))
 
     def emit(self, keep=True, **ev): bus.emit(keep, ch=self.ch["id"], k=self.key, **ev)
 
@@ -253,8 +267,8 @@ class Claude:
                     + (f" Vídeo atual: {self.ep}." if self.ep else ""))
         sq = c.get("layout") != "generic" and automation.skills("shorts-quality")  # an app channel's skill carries its own rules: same on every PC
         p = (f"Você está no Video Studio, no canal {c['name']}. Use a skill {c['skill']}{' e a shorts-quality' if sq else ''}. "
-             f"Fale com o usuário em {talk()}. Ao entregar um episódio, copie o final para "
-             f"{os.path.join(config.ENTREGAS, c['name'])}\\<slug>\\ sem sobrescrever nada. "
+             f"Fale com o usuário em {talk()}. A entrega de um episódio é uma só: a pasta "
+             f"entrega\\ do episódio, sem sobrescrever nada. Não copie para {os.path.basename(config.ENTREGAS)}\\ nem para outra pasta. "
              f"Quando o usuário aprovar uma etapa no chat, grave na pasta do episódio, em episode.json, "
              f'"gates": {{"<etapa>": {{"by": "user", "at": "AAAA-MM-DD HH:MM"}}}}. '
              f"Etapas: {', '.join(i for i, *_ in config.STAGES)}. O app mostra o estado a partir dos arquivos; "
@@ -318,20 +332,42 @@ class Claude:
 
     def alive(self): return self.proc and self.proc.poll() is None
 
+    def busy(self): return bool(self.launching or (self.alive() and self.running))
+
     def _send(self, msg):
         with self.wlock:
             self.proc.stdin.write(json.dumps(msg) + "\n"); self.proc.stdin.flush()
 
     def _control(self, request):
-        if self.alive():
+        if self.alive() and not self.native:
             self.n += 1
             self._send({"type": "control_request", "request_id": f"ss{self.n}", "request": request})
 
     def say(self, text):
-        lang = config.load_prefs().get("lang", "pt")
-        if self.alive() and getattr(self, "lang", lang) != lang:
-            text += "\n\n" + config.L("(Fale comigo em pt-BR a partir de agora.)", "(Talk to me in English from now on.)", "(Háblame en español a partir de ahora.)")
-        self.lang = lang
+        with CONVS:  # a provider switch holds it too: it sees this message as work under way, or this message sees the new provider
+            p = providers.get(self.ch["id"])
+            want = p if providers.native(p) else None
+            if (self.native.provider if self.native else None) != want and (self.session_id or self.alive()): self.reset()  # never one's history in the other
+            lang = config.load_prefs().get("lang", "pt")
+            if self.alive() and getattr(self, "lang", lang) != lang:
+                text += "\n\n" + config.L("(Fale comigo em pt-BR a partir de agora.)", "(Talk to me in English from now on.)", "(Háblame en español a partir de ahora.)")
+            self.lang = lang
+            if want: return self._say_native(want, text)
+            self.launching = True
+        try: self._say_claude(text)
+        finally: self.launching = False
+
+    def _say_native(self, provider, text):
+        self.emit(ev="user", text=text)
+        if self.alive() and self.native.say(text): return
+        self.proc = self.native = native_chat.Native(self, provider, native_chat.instructions(self._prompt(), self.ch), summarize, self._native_done)
+        self.native.start(text)
+
+    def _native_done(self, native):
+        with CONVS:
+            if self.proc is native: self._adopt()
+
+    def _say_claude(self, text):
         pre = ""
         if not self.alive():
             try: pre = self._start()
@@ -344,6 +380,7 @@ class Claude:
         self._send({"type": "user", "message": {"role": "user", "content": content}})
 
     def answer(self, rid, allow, answers=None):
+        if self.native: return self.native.answer(rid, allow)
         inp = self.pending.pop(rid, None)
         if inp is None: return
         if answers: inp = inp | {"answers": answers}  # AskUserQuestion: {question text: chosen label(s)}
@@ -352,33 +389,57 @@ class Claude:
         self._send({"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": r}})
         self.emit(ev="perm_done", rid=rid, allow=allow, answers=answers)
 
-    BRAND_READ = {"Read", "Glob", "Grep", "TodoWrite", "Skill"}
+    BRAND_READ = {"Read", "Glob", "Grep"}
     BRAND_WRITE = {"Write", "Edit", "MultiEdit"}
+    # files the AI programs obey when they start (hooks, permissions, instructions): text read from a site must not get to write them
+    AGENT_FILES = {".claude", ".codex", ".gemini", ".mcp.json", "claude.md", "claude.local.md", "agents.md", "gemini.md"}
     # the only commands a brand runs alone: the app's own render.py (not one Claude wrote) on a folder of this brand
     BRAND_SHELL = re.compile(r'python3? "?([^"&|;<>`$\r\n]*render\.py)"? (frame|music|voice|voices|cutout)((?: [^&|;<>`$()\r\n]*)?)')
 
     def brand_allows(self, tool, inp):
         """A brand (simple mode) answers by an allow-list, not mixed mode's block-list: reading, writing the video's own
         files and render.py frame. Anything else (other commands, web, connectors) waits for the owner's OK."""
-        if tool in self.BRAND_READ: return True
+        if tool in ("TodoWrite", "Skill"): return True
+        if tool in self.BRAND_READ: return self.brand_reads(tool, inp)
         if tool == "WebFetch": return self.brand_source(inp.get("url"))
         if tool in self.BRAND_WRITE:
             p, root = str(inp.get("file_path") or ""), os.path.realpath(self.ch["cwd"])
+            if self.network_path(p) or self.agent_file(p): return False
             real = os.path.realpath(p) if os.path.isabs(p) else ""
-            return (real.startswith(root + os.sep) and os.path.basename(real) != "edits.json"
+            return (real.startswith(root + os.sep) and not self.agent_file(real) and os.path.basename(real) != "edits.json"
                     and os.sep + "media" + os.sep not in real[len(root):])
         m = tool == "Bash" and self.BRAND_SHELL.fullmatch(str(inp.get("command") or "").strip())
         if not m or os.path.realpath(m[1]) != os.path.realpath(os.path.join(config.ROOT, "render.py")) or not os.path.isabs(m[1]): return False
         if m[2] == "voices": return not m[3].strip()
         folder = (re.match(r'\s*("[^"]*"|\S+)', m[3]) or [""])[0].strip().strip('"')
-        return os.path.isabs(folder) and os.path.realpath(folder).startswith(os.path.realpath(self.ch["cwd"]) + os.sep)
+        return os.path.isabs(folder) and not self.network_path(folder) and os.path.realpath(folder).startswith(os.path.realpath(self.ch["cwd"]) + os.sep)
+
+    @staticmethod
+    def network_path(p):
+        """Only looking at \\\\host\\share already sends this Windows login to that host."""
+        return str(p).replace("\\", "/").startswith("//")
+
+    @classmethod
+    def agent_file(cls, p):
+        # Windows opens "CLAUDE.md." and "CLAUDE.md::$DATA" as CLAUDE.md
+        return any(part.split(":")[0].rstrip(". ").lower() in cls.AGENT_FILES for part in re.split(r"[\\/]", str(p)))
+
+    def brand_reads(self, tool, inp):
+        """Its own folder and the installed skills. The rest of the PC (keys, logins) waits for the owner's OK."""
+        p = str(inp.get("file_path" if tool == "Read" else "path") or "")
+        look = str(inp.get("pattern") or "") if tool == "Glob" else ""
+        if self.network_path(p) or ".." in look or os.path.isabs(look) or re.match(r"[\\/~]|[A-Za-z]:", look): return False
+        real = os.path.realpath(os.path.join(self.cwd, p))
+        return any(real == r or real.startswith(r + os.sep) for r in map(os.path.realpath, (self.ch["cwd"], config.SKILLS)))
 
     def brand_source(self, url):
         """A page the brand was made from (Nova marca's links, in _marca/fontes.json), or one on the same site."""
         host = lambda u: (urlsplit(brandscan.normalize(u) or "").hostname or "").removeprefix("www.")
         try: links = json.load(open(os.path.join(self.ch["cwd"], "_marca", "fontes.json"), encoding="utf-8")).get("links", [])
         except (OSError, ValueError, AttributeError): return False
-        h = host(str(url or ""))
+        url = str(url or "")
+        if re.search(r"[\\@\s\x00-\x1f]", url): return False  # browsers and Python read the host of such a link differently
+        h = host(url)
         return bool(h) and h in {host(l) for l in links}
 
     RISKY = re.compile(r"\b(rm|rmdir|del|erase|Remove-Item|Clear-Content|shutdown|Stop-Computer|Restart-Computer)\b|git\s+(push|reset|clean)|--force", re.I)
@@ -400,7 +461,8 @@ class Claude:
                                                  "Automatic mode: nobody answers questions. Decide yourself by the skill and carry on.",
                                                  "Modo automático: nadie responde preguntas. Decide tú por la skill y sigue.")}}})
             return True
-        if not connectors.ALWAYS_ASK.match(tool or "") and not self.RISKY.search(json.dumps(inp, ensure_ascii=False)):
+        writes_agent_file = tool in self.BRAND_WRITE and self.agent_file(inp.get("file_path"))
+        if not writes_agent_file and not connectors.ALWAYS_ASK.match(tool or "") and not self.RISKY.search(json.dumps(inp, ensure_ascii=False)):
             self.answer(rid, True)
             self.emit(ev="text", agent=None, text=config.L("Permitido pelo modo automático: ", "Allowed by automatic mode: ", "Permitido por el modo automático: ") + summarize(tool, inp))
             return True
@@ -408,20 +470,21 @@ class Claude:
             config.ntfy(config.REMOTE["ntfy"], config.L(f"{self.ch['name']} espera você: ", f"{self.ch['name']} waits for you: ", f"{self.ch['name']} te espera: ") + summarize(tool, inp)[:200], "default")
         return False
 
-    def interrupt(self): self._control({"subtype": "interrupt"})
+    def interrupt(self): self.native.interrupt() if self.native else self._control({"subtype": "interrupt"})
 
     def stop_agent(self, node_id):
         task = next((k for k, v in self.tasks.items() if v == node_id), None)
         if task: self._control({"subtype": "stop_task", "task_id": task})
 
     def set_model(self, model):
+        if self.is_native(): return  # a Claude model: the native program picks its own
         self.model = model
         self._control({"subtype": "set_model", "model": model})
         self.emit(ev="model", model=model)
 
     def set_effort(self, effort):
         """Takes effect on the running process through /effort, and on the next start through --effort."""
-        if effort not in EFFORTS: return
+        if effort not in EFFORTS or self.is_native(): return
         self.effort = effort
         if self.alive():
             self.quiet += 1
@@ -431,6 +494,9 @@ class Claude:
     def terminal(self, text):
         """Interactive Claude Code in its own window, on a copy of this conversation, running the command.
         A copy, so the terminal and the app never write to the same conversation at once."""
+        if self.is_native():
+            return self.emit(ev="text", agent=None, text=config.L("Esse comando é do Claude Code e não vale nesta conversa.", "That command belongs to Claude Code and does not work in this conversation.",
+                                                                  "Ese comando es de Claude Code y no funciona en esta conversación."))
         cmd = [claude_exe()] + (["--resume", self.session_id, "--fork-session"] if self.session_id else []) + [text]
         system.new_console(cmd, "Claude Code", cwd=self.cwd)
 
@@ -450,14 +516,17 @@ class Claude:
 
     def reset(self):
         """Start a fresh conversation for this channel."""
-        if self.alive(): self.proc.terminate()
-        self.proc, self.session_id, self.cwd, self.fork, self.running = None, None, self.ch["cwd"], False, False
-        self.pending.clear(); self.tasks.clear(); self.agents.clear(); self.shells.clear()
-        bus.forget(self.key)
-        self.emit(ev="reset")
+        with CONVS:
+            if self.alive(): self.proc.terminate()
+            self.native = None
+            self.proc, self.session_id, self.cwd, self.fork, self.running = None, None, self.ch["cwd"], False, False
+            self.pending.clear(); self.tasks.clear(); self.agents.clear(); self.shells.clear()
+            bus.forget(self.key)
+            self.emit(ev="reset")
 
     def attach(self, sid, fork=True):
         """Continue a conversation started elsewhere (terminal, desktop app) in this channel."""
+        if self.is_native(): return False  # they are all Claude's
         cwd, msgs = history(sid)
         if not cwd: return False
         self.reset()
@@ -469,6 +538,7 @@ class Claude:
     def restore(self):
         """On first open: the app's own conversation for this episode, else a copy of the outside one that made it.
         The new episode's is saved as "<channel>:new" until it makes its folder."""
+        if self.is_native(): return
         saved = epconv().get(self.key)
         if not self.ep:
             if saved and self.attach(saved[0], fork=False): self.new_at = saved[1]
@@ -477,7 +547,7 @@ class Claude:
         if found and self.attach(found, fork=not saved): self._remember()
 
     def _remember(self):
-        if not self.session_id or self.fork: return
+        if self.native or not self.session_id or self.fork: return
         m, new = epconv(), f"{self.ch['id']}:new"
         if self.ep:
             m[f"{self.ch['id']}:{self.ep}"] = self.session_id
@@ -602,4 +672,18 @@ def conv(ch, ep):
         return convs[k]
 
 
-atexit.register(lambda: [s.proc.terminate() for s in convs.values() if s.alive()])
+def switched(c):
+    """The channel went to or from a native provider (call it under CONVS, nothing running): every conversation starts
+    clean. Claude's own saved conversations stay in episodes.json, and an episode gets its own back with Claude; the
+    unfinished "new" one goes to "prev", or the queue would wait for it for ever."""
+    native, new, m = providers.native(providers.get(c["id"])), f"{c['id']}:new", epconv()
+    if native and new in m:
+        m.setdefault("prev", {}).setdefault(new, []).append(m.pop(new)[0])
+        with open(EPCONV, "w", encoding="utf-8") as f: json.dump(m, f, indent=1)
+    for s in [s for s in convs.values() if s.ch is c]:
+        s.reset()
+        if not s.ep: s.new_at = time.time()
+        elif not native and m.get(s.key): s.attach(m[s.key], fork=False)
+
+
+atexit.register(lambda: [s.proc.terminate() for s in list(convs.values()) if s.alive()])  # a native one ends with its whole process tree

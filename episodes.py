@@ -21,8 +21,10 @@ def scan(ch):
 
 
 def collect(ch, slug, files):
-    """Hardlink delivered files into deliveries/<channel>/<slug>/. Never overwrites."""
+    """The episode's one delivery folder: its own entrega/. A layout without it (files in out/...), or an episode that
+    already has deliveries/<channel>/<slug>/, gets hardlinks there. Never overwrites."""
     dst = os.path.join(config.ENTREGAS, ch["name"], slug)
+    if files and not os.path.isdir(dst) and all(os.path.basename(os.path.dirname(f)) == "entrega" for f in files): return os.path.dirname(files[0])
     if files: os.makedirs(dst, exist_ok=True)
     for f in files:
         t = os.path.join(dst, os.path.basename(f))

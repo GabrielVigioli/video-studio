@@ -30,4 +30,6 @@ sent = []; s._send = sent.append
 s.pending = {"r1": {"code": "import bpy"}, "r2": {"file_path": "a.txt"}}
 assert s._auto_perm("r1", "mcp__blender__execute_blender_code", {"code": "import bpy"}) is False and not sent and "r1" in s.pending
 assert s._auto_perm("r2", "Read", {"file_path": "a.txt"}) is True and sent[0]["response"]["response"]["behavior"] == "allow"
+s.pending["r3"] = {}
+assert s._auto_perm("r3", "Write", {"file_path": os.path.join(config.LOGS, ".claude", "settings.json")}) is False and len(sent) == 1  # hooks: the user decides
 print("CONNECTORS_OK")

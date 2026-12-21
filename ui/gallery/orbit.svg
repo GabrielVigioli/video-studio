@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260">
+<defs>
+  <radialGradient id="space" cx=".53" cy=".4" r=".7"><stop stop-color="#554ca0"/><stop offset="1" stop-color="#0c1136"/></radialGradient>
+  <radialGradient id="ball" cx=".25" cy=".2" r=".79"><stop stop-color="#fff9cb"/><stop offset=".46" stop-color="#ffc05c"/><stop offset=".7" stop-color="#f0734b"/><stop offset=".93" stop-color="#9e375c"/><stop offset="1" stop-color="#ff9668"/></radialGradient>
+  <pattern id="stars" width="77" height="69" patternUnits="userSpaceOnUse"><path fill="#eaebff" d="M18 32h2v2h-2zm37-20h1v1h-1zm-16 32h1v1h-1zM5 62h1v1H5z"/></pattern>
+  <clipPath id="edge"><circle r="68"/></clipPath>
+</defs>
+<path fill="url(#space)" d="M0 0h240v260H0z"/><path fill="url(#stars)" d="M0 0h240v260H0z"/>
+<g transform="translate(121 130) rotate(-29)">
+  <g id="belt" stroke="#ffda9a" fill="none"><ellipse rx="127" ry="24" stroke-width="3"/><ellipse rx="111" ry="20" stroke-width="9"/><ellipse rx="96" ry="17"/></g>
+  <circle r="68" fill="url(#ball)"/>
+  <path clip-path="url(#edge)" stroke="#bd5046" opacity=".28" fill="none" d="M-71-40q70 18 142 0M-72-35q72 19 144 0M-70-20q70 16 140 0M-72 32q72 18 144 0M-65 39q65 18 130 0" stroke-width="4"/>
+  <path d="M-128 0a128 24 0 0 0 256 0M-96 0a96 17 0 0 0 192 0" stroke="#ffda9a" fill="none" stroke-width="3"/>
+  <path d="M-111 0a111 20 0 0 0 222 0" stroke="#ffda9a" fill="none" stroke-width="9"/>
+</g>
+<circle cx="47" cy="69" r="13" fill="url(#ball)"/><circle cx="189" cy="201" r="7" fill="url(#ball)"/>
+<path fill="white" d="M159 19l2 11 9 2-9 2-2 11-2-11-9-2 9-2zM69 210l2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/>
+</svg>

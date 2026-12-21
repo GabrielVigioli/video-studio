@@ -42,7 +42,10 @@ if config.my_channels: assert channels.delete_channel(config.my_channels.CHANNEL
 config.ENTREGAS, episodes.LAYOUT = os.path.join(t, "deliveries"), os.path.join(t, "layout.json")
 qt = config.CH["quick_tales"]
 for ep in ("ep_a", "ep_b"): os.makedirs(os.path.join(qt["cwd"], ep, "entrega")); open(os.path.join(qt["cwd"], ep, "entrega", "v.mp4"), "w").write("x")
-episodes.collect(qt, "ep_a", [os.path.join(qt["cwd"], "ep_a", "entrega", "v.mp4")])
+own = os.path.join(qt["cwd"], "ep_a", "entrega"); dlv = os.path.join(config.ENTREGAS, "Quick Tales", "ep_a")
+assert episodes.collect(qt, "ep_a", [os.path.join(own, "v.mp4")]) == own and not os.path.exists(dlv)  # one delivery: no second folder
+os.makedirs(dlv)  # an episode from before 2026-12-18 keeps its folder
+assert episodes.collect(qt, "ep_a", [os.path.join(own, "v.mp4")]) == dlv and os.path.isfile(os.path.join(dlv, "v.mp4"))
 json.dump({"quick_tales": {"order": ["ep_b", "ep_a"], "posted": ["ep_a"]}}, open(episodes.LAYOUT, "w"))
 assert channels.delete_episode("quick_tales", "ep_a") is None
 assert not os.path.exists(os.path.join(qt["cwd"], "ep_a")) and not os.path.exists(os.path.join(config.ENTREGAS, "Quick Tales", "ep_a"))

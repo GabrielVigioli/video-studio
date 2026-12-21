@@ -37,6 +37,10 @@ NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VOICES = os.path.join(HERE, "voices")  # Piper models (.onnx + .onnx.json)
 UA = {"User-Agent": "ShortsStudio-starter3d/1.0"}
 PRESETS = {"globe", "orbit", "objects", "title"}
+try:  # a gallery look adds pack.json {"preset": name} and style.js, which draws that preset; the Starter has neither
+    with open(os.path.join(HERE, "pack.json"), encoding="utf-8") as _f: STYLE = json.load(_f)["preset"]
+    PRESETS.add(STYLE)
+except FileNotFoundError: STYLE = ""
 
 
 def ff(*args, cwd=None):
@@ -235,7 +239,7 @@ def frames(data, times, scale, kind="jpeg"):
             b = p.chromium.launch(channel="msedge", args=["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=d3d11"]) if sys.platform == "win32" else p.chromium.launch()  # off Windows: Playwright's own chromium
             pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=scale)
             errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
-            pg.goto(f"http://127.0.0.1:{srv.server_port}/scene.html")
+            pg.goto(f"http://127.0.0.1:{srv.server_port}/scene.html" + ("?style=1" if STYLE else ""))
             try: pg.wait_for_function("window.ready === true", timeout=20000)
             except Exception: sys.exit("scene.html did not load: " + "; ".join(errors))
             pg.evaluate("d => init(d)", data)
@@ -259,19 +263,32 @@ def render(ep, dst, scale, overlay):
     data = scene_data(ep, tl, overlay)
     n = round(tl["duration"] * FPS)
     sz = f"{round(W * scale / 2) * 2}:{round(H * scale / 2) * 2}"
+    # the app opens any .mp4 it sees, so the video gets its real name only when complete ("_": the clean stage removes a leftover)
+    tmp = os.path.join(os.path.dirname(dst), f"_{os.path.basename(dst)}.{os.getpid()}.part")
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-",
                             "-i", os.path.join(out, "vo.wav"), "-vf", f"scale={sz}:flags=lanczos,format=yuv420p", "-c:v", "libx264",
                             "-preset", "veryfast" if scale < 1 else "medium", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-                            "-t", f"{tl['duration']:.3f}", "-movflags", "+faststart", dst], stdin=subprocess.PIPE, creationflags=NOWIN)
-    for k, jpg in enumerate(frames(data, [i / FPS for i in range(n)], scale)):
-        enc.stdin.write(jpg)
-        if k % (FPS * 5) == 0: print(f"  frame {k}/{n}", flush=True)
-    enc.stdin.close()
-    if enc.wait(): sys.exit("ffmpeg failed")
-    json.dump(tl, open(os.path.join(out, "timeline.json"), "w", encoding="utf-8"), indent=1)  # shots now name their preset
-    files = sorted(glob.glob(os.path.join(ep, "script_v*.md")), key=lambda f: int(re.search(r"_v(\d+)", f).group(1)))
-    side = {**tl, "duration": duration_of(dst), "script": os.path.basename(files[-1]), "stills": tl.get("stills", []), "checks": checks(ep, tl)}
-    json.dump(side, open(os.path.splitext(dst)[0] + ".json", "w", encoding="utf-8"), indent=1)
+                            "-t", f"{tl['duration']:.3f}", "-movflags", "+faststart", "-f", "mp4", tmp], stdin=subprocess.PIPE, creationflags=NOWIN)
+    try:
+        for k, jpg in enumerate(frames(data, [i / FPS for i in range(n)], scale)):
+            enc.stdin.write(jpg)
+            if k % (FPS * 5) == 0: print(f"  frame {k}/{n}", flush=True)
+        enc.stdin.close()
+        if enc.wait(): sys.exit("ffmpeg failed")
+        if os.path.exists(dst):  # another render took this name meanwhile: keep it, use the next version
+            dst = next_name(os.path.dirname(dst), re.sub(r"_v\d+\.mp4$", "", os.path.basename(dst)))
+        json.dump(tl, open(os.path.join(out, "timeline.json"), "w", encoding="utf-8"), indent=1)  # shots now name their preset
+        files = sorted(glob.glob(os.path.join(ep, "script_v*.md")), key=lambda f: int(re.search(r"_v(\d+)", f).group(1)))
+        side = {**tl, "duration": duration_of(tmp), "script": os.path.basename(files[-1]), "stills": tl.get("stills", []), "checks": checks(ep, tl)}
+        with open(os.path.splitext(dst)[0] + ".json", "w", encoding="utf-8") as f: json.dump(side, f, indent=1)
+        os.replace(tmp, dst)
+    except BaseException:  # sys.exit and Ctrl+C too
+        enc.kill(); enc.wait()  # Windows cannot delete the file while ffmpeg holds it
+        try: enc.stdin.close()
+        except OSError: pass
+        try: os.remove(tmp)
+        except OSError: pass
+        raise
     return dst
 
 

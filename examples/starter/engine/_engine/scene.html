@@ -9,9 +9,9 @@ canvas { position: absolute; left: 0; top: 0; width: 1080px !important; height: 
        font: 900 50px/1 "Segoe UI Black", "Arial Black", sans-serif; padding: 12px 26px; background: rgba(12, 16, 38, .82);
        box-shadow: 0 6px 24px rgba(0, 0, 0, .35); border: 3px solid rgba(255, 255, 255, .18); }
 .lab.big { font-size: 84px; padding: 16px 34px; background: rgba(255, 196, 41, .95); color: #1b1200; border-color: rgba(255, 255, 255, .5); }
-/* captions: 1-3 words, inside the safe zone (x 90..850, below the subject) */
-#cap { position: absolute; left: 90px; width: 760px; top: 1180px; text-align: center; color: #fff; text-transform: uppercase;
-       font: 900 96px/1.04 "Segoe UI Black", "Arial Black", sans-serif; -webkit-text-stroke: 16px #000; paint-order: stroke fill;
+/* captions: 1-3 words, centred on the frame (x 540, box 220..860), below the subject */
+#cap { position: absolute; left: 220px; width: 640px; text-wrap: balance; top: 1180px; text-align: center; color: #fff; text-transform: uppercase;
+       font: 900 86px/1.04 "Segoe UI Black", "Arial Black", sans-serif; -webkit-text-stroke: 16px #000; paint-order: stroke fill;
        text-shadow: 0 8px 0 rgba(0, 0, 0, .45); transform-origin: 50% 60%; }
 #cap .num { color: #ffd23f; }
 .blk { position: absolute; background: rgba(0, 0, 0, .45); }
@@ -201,6 +201,9 @@ P.objects = (s, ctx) => {  // free composition: [{shape, color, pos, size, rot, 
 P.title = (s, ctx) => P.objects({ items: [{ shape: 'box', color: 0xff5d73, pos: [0, 1.4, 0], size: [2.6, 1.4, .4], anim: 'bob', label: s.text || '', big: true }],
   camera: { from: [1.2, 1.8, 11], to: [-.5, 1.5, 9.5], look: [0, .7, 0] } }, ctx);
 
+// a gallery look ships its own preset in style.js; make.py asks for it with ?style=1, so the Starter needs no such file
+if (new URLSearchParams(location.search).has('style')) (await import('./style.js')).default({ THREE, P, ease, pop, back, rng, clamp01, V, stars, glowTexture });
+
 // ---------- timeline ----------
 let D = null, built = [];
 const labsEl = document.getElementById('labs'), capEl = document.getElementById('cap'), bgEl = document.getElementById('bg');
@@ -209,7 +212,9 @@ window.init = (data) => {
   built = D.shots.map((sh) => {
     const spec = D.scenes[String(sh.beat)] || { preset: 'title', text: sh.key };
     const mk = P[spec.preset] || P.title, els = [];
-    const ctx = { label(text, big) { const el = document.createElement('div'); el.className = 'lab' + (big ? ' big' : ''); el.textContent = text; el.style.display = 'none'; labsEl.appendChild(el); els.push(el); return el; } };
+    const ctx = { label(text, big) { const el = document.createElement('div'); el.className = 'lab' + (big ? ' big' : ''); el.textContent = text; el.style.display = 'none'; labsEl.appendChild(el); els.push(el); return el; },
+      // a 2D canvas over the WebGL picture, under labels and captions; hidden before every frame: update() sets canvas.style.display = 'block'
+      canvas() { const el = document.createElement('canvas'); el.width = W; el.height = H; el.style.display = 'none'; document.body.insertBefore(el, labsEl); els.push(el); return el; } };
     const b = mk(spec, ctx); b.group.visible = false; scene.add(b.group); b.els = els; return b;
   });
   if (D.overlay) for (const [x, y, w, h] of D.blocked) { const d = document.createElement('div'); d.className = 'blk'; Object.assign(d.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); document.getElementById('ov').appendChild(d); }
@@ -239,7 +244,12 @@ window.show = (t) => {
     lb.el.style.left = x + 'px'; lb.el.style.top = y + 'px'; lb.el.style.transform = `translate(-50%, -100%) scale(${k})`;
   }
   const c = D.caps.find((c) => t >= c[1] && t < c[2]);
-  capEl.innerHTML = c ? c[0].split(' ').map((w) => /\d/.test(w) ? `<span class="num">${w}</span>` : w).join(' ') : '';
+  capEl.textContent = '';  // the words are the user's text: only ever added as text, never as HTML
+  (c ? c[0].split(' ') : []).forEach((w, k) => {
+    if (k) capEl.append(' ');
+    if (!/\d/.test(w)) return capEl.append(w);
+    const el = document.createElement('span'); el.className = 'num'; el.textContent = w; capEl.append(el);
+  });
   capEl.style.transform = c ? `scale(${(.82 + .18 * back((t - c[1]) / .16)).toFixed(3)})` : '';
 };
 window.ready = true;

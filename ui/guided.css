@@ -1,0 +1,68 @@
+/* The first video of a Marketplace style (guided.js). #episodes is the size container, so an open chat counts too. */
+#guided[hidden] { display: none; }
+#guided:not([hidden]) ~ :is(#engine-preview, .sec-h), #guided:not([hidden]) ~ #eplist .empty-state { display: none; }
+#guided ~ #eplist { margin-inline: auto; }
+#guided:not([hidden]) ~ #eplist { width: min(930px, 96%); }
+.gd { display: grid; grid-template-columns: 285px minmax(0, 1fr); align-items: center; gap: 54px; width: min(930px, 96%); min-height: 510px; margin: auto; padding: 26px 0; }
+.gd.alone { grid-template-columns: minmax(0, 600px); justify-content: center; }
+.gd [hidden] { display: none; }
+
+.gd-demo { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; }
+.gd-poster { position: relative; display: block; width: 100%; height: 409px; padding: 0; overflow: hidden; border-radius: 16px; background: var(--surface-2); }
+.gd-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gd-play { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 60px 12px 22px;
+  background: linear-gradient(transparent, #080810ee); color: #fff; font-size: 15px; font-weight: 600; }
+.gd-play svg { flex: none; width: 18px; height: 18px; fill: currentColor; stroke: none; }
+#gd-watch:hover { border-color: var(--accent); }
+
+#guided-form { min-width: 0; }
+.gd-name { margin: 0; color: #ff984e; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+#gd-title { margin: 8px 0; font-size: 32px; font-weight: 670; line-height: 1.2; letter-spacing: -1px; text-wrap: balance; }
+.gd-sub { margin: 0; color: var(--text-dim); font-size: 14px; }
+.gd-q { display: block; margin: 26px 0 8px; font-size: 15px; font-weight: 600; }
+#gd-idea { display: block; box-sizing: border-box; width: 100%; height: 85px; min-height: 60px; padding: 14px 16px; resize: vertical;
+  border: 1px solid #626367; border-radius: 10px; background: #202126; font-size: 16px; line-height: 1.5; }
+.gd-themes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gd-themes button { min-height: 30px; padding-inline: 12px; }
+.gd-themes button[aria-pressed="true"] { border-color: #dd8f59; color: #ffab71; }
+.gd-opts { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 12px; margin-top: 22px; }
+.gd-opts > div { min-width: 0; }
+.gd-opts label { display: block; margin-bottom: 6px; color: var(--text-dim); font-size: 13px; font-weight: 500; }
+.gd-opts :is(select, output) { box-sizing: border-box; width: 100%; height: 38px; font-size: 14px; }
+.gd-opts output { display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.gd-note { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+#gd-lang-note { margin-top: 8px; }
+#gd-ready:not(:empty) { margin-top: 18px; }
+#gd-draft { margin-top: 18px; }
+#gd-draft button { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.gd-end { display: flex; align-items: center; gap: 18px; margin-top: 28px; padding-top: 20px; border-top: 1px solid #33363d; }
+#gd-review { flex: none; height: 42px; padding: 0 20px; font-size: 15px; }
+#gd-review::after { content: "→" / ""; margin-left: 12px; }
+
+/* the chat open on a 1280 or 1366 px screen */
+@container (max-width: 860px) {
+  .gd { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; width: 100%; padding: 12px 0; }
+  .gd-poster { height: 330px; }
+  #gd-title { font-size: 26px; letter-spacing: -.6px; }
+}
+@container (max-width: 640px) {
+  .gd, .gd.alone { grid-template-columns: minmax(0, 1fr); gap: 22px; min-height: 0; }
+  .gd-demo { flex-direction: row; justify-content: flex-start; }
+  .gd-poster { flex: none; width: 170px; height: 88px; }
+  .gd-play { gap: 6px; padding: 36px 8px 10px; font-size: 13px; }
+}
+@container (max-width: 440px) {
+  .gd-demo { flex-direction: column; align-items: stretch; }
+  .gd-poster { width: 100%; height: 230px; }
+  .gd-opts { grid-template-columns: 1fr 1fr; }
+  .gd-opts > :last-child { grid-column: 1 / -1; }
+  .gd-end { flex-direction: column; align-items: stretch; gap: 10px; }
+}
+@media (max-height: 810px) {
+  .gd { padding: 10px 0 22px; }
+  .gd-q, .gd-opts, #gd-ready:not(:empty), #gd-draft { margin-top: 12px; }
+  .gd-end { margin-top: 14px; padding-top: 12px; }
+}
+@media (max-width: 700px) {
+  .gd-themes button, .gd-opts :is(select, output) { min-height: 40px; }
+}

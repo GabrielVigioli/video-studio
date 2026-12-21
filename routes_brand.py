@@ -1,10 +1,10 @@
 """Simple mode's HTTP paths: brands, their videos, export, store, library, phone share, providers and the /media/ files
 of a brand video. They go in routes' GET / POST tables; routes.py imports this module last, after the tables exist."""
 import config, episodes, sessions
-import brands, brandscan, project, render, strips, skills_store, library, share, providers, connectors
-import hmac, os, threading
+import brands, brandscan, project, render, strips, skills_store, library, share, providers, connectors, ai_accounts
+import hmac, ipaddress, os, sys, threading
 from urllib.parse import parse_qs, quote
-from routes import GET, POST, route, brand_of
+from routes import GET, POST, route, brand_of, new_ai, keep_ai
 
 def in_video(fn):
     """A POST on one video of one brand: fn also gets the video folder."""
@@ -23,21 +23,30 @@ def get_brands(h, q):
 
 @route(POST, "/api/brand_new")
 def post_brand_new(h, body, c):
+    ai, bad = new_ai(body)
+    if bad: return bad
     b, err = brands.new(body.get("name"), body.get("about", ""), body.get("handle", ""))
     if err: return {"error": err[0]}, err[1]
     if isinstance(body.get("kit"), dict): brands.save(b, body["kit"])
+    if bad := keep_ai(b, ai): return bad
     music_pack()
     return brands.state(b)
 
 
 @route(POST, "/api/brand_from")
-def post_brand_from(h, body, c):  # Nova marca: links and folders; the brand is made at once and its Claude completes it
+def post_brand_from(h, body, c):  # Nova marca: links and folders; the brand is made at once and the chosen AI completes it
+    ai, bad = new_ai(body)
+    if bad: return bad
     b, err = brands.from_sources(body.get("sources"), brandscan.scan_all)
     if err: return {"error": err[0]}, err[1]
-    s = sessions.conv(b["id"], brands.KIT)
-    if s: s.say(brands.sources_message(b))
+    if bad := keep_ai(b, ai): return bad
+    fail = {}
+    try:
+        s = sessions.conv(b["id"], brands.KIT)
+        if s: s.say(brands.sources_message(b))
+    except Exception as e: fail = {"error": str(e)}  # the brand exists: the page opens it and says why the chat did not start
     music_pack()
-    return brands.state(b)
+    return {**brands.state(b), **fail}
 
 
 @route(POST, "/api/brand_scan")
@@ -57,13 +66,20 @@ def post_brand_save(h, body, c):
 def post_brand_upload(h):  # raw body (the file itself): ?ch=&slug=&name=&role=
     q = {k: v[0] for k, v in parse_qs(h.path.partition("?")[2]).items()}
     c = brand_of(config.CH.get(q.get("ch")))
-    if not c: return {"error": "Marca não encontrada."}, 404
     try: size = int(h.headers.get("Content-Length", 0))
     except ValueError: size = 0
-    rel, err = brands.upload(c, q.get("slug") or None, q.get("name", ""), h.rfile, size, q.get("role"))
-    if err:
+
+    def refuse(msg, code):
         h.close_connection = True  # the unread body must not be taken for the next request
-        return {"error": err[0]}, err[1]
+        if 0 < size <= 1 << 20:  # a small one is drained: Windows may reset the connection and lose the answer
+            h.connection.settimeout(1)  # part of it may be read already
+            try: h.rfile.read(size)
+            except OSError: pass
+        return {"error": msg}, code
+
+    if not c: return refuse("Marca não encontrada.", 404)
+    rel, err = brands.upload(c, q.get("slug") or None, q.get("name", ""), h.rfile, size, q.get("role"))
+    if err: return refuse(*err)
     return {"rel": rel, "media": brands.media(c, q.get("slug") or None), "kit": brands.kit(c)}
 
 
@@ -75,6 +91,28 @@ def post_video_new(h, body, c):
     s = sessions.conv(c["id"], slug)
     if s: s.say(brands.first_message(c, slug))
     return {"slug": slug}
+
+
+@route(POST, "/api/video_variation")
+@in_video
+def post_video_variation(h, body, c, d):  # a local copy with another offer: no session starts, unlike video_new
+    slug, err = brands.video_variation(c, body["slug"], body.get("topic"), body.get("texts"), body.get("media"))
+    return ({"error": err[0]}, err[1]) if err else {"slug": slug}
+
+
+@route(POST, "/api/media_tag")
+def post_media_tag(h, body, c):
+    if not brand_of(c): return {"error": "Marca não encontrada."}, 404
+    err = brands.tag_media(c, body.get("rel"), body.get("tag"))
+    return ({"error": err[0]}, err[1]) if err else {"media": brands.media(c)}
+
+
+@route(POST, "/api/media_use")
+@in_video
+def post_media_use(h, body, c, d):  # the brand's library into the open video's media panel
+    try: rels = brands.take_media(c, d, body.get("media"))
+    except OSError: return {"error": "Não consegui copiar os arquivos."}, 500
+    return {"added": rels, "media": brands.media(c, body["slug"])} if rels else ({"error": "Escolha pelo menos um arquivo."}, 400)
 
 
 @route(GET, "/api/project")
@@ -250,15 +288,59 @@ def get_providers(h, q): return providers.state()
 def post_provider(h, body, c):
     if not c: return {"error": "unknown channel"}, 400
     with sessions.CONVS:
-        if any(s.ch is c and s.alive() and s.running for s in sessions.convs.values()):  # never cut a render or a tool call
-            return {"error": config.L("O Claude está trabalhando neste canal. Troque o modelo quando ele terminar.",
-                                      "Claude is working on this channel. Change the model when it is done.",
-                                      "Claude está trabajando en este canal. Cambia el modelo cuando termine.")}, 409
+        old = providers.get(c["id"])
+        who = providers.PROVIDERS[old]["label"] if providers.native(old) else "Claude"
+        if any(s.ch is c and s.busy() for s in sessions.convs.values()):  # never cut a render or a tool call
+            return {"error": config.L(f"O {who} está trabalhando neste canal. Troque o modelo quando ele terminar.",
+                                      f"{who} is working on this channel. Change the model when it is done.",
+                                      f"{who} está trabajando en este canal. Cambia el modelo cuando termine.")}, 409
         try: r = providers.set(c["id"], str(body.get("provider", "")), body.get("model") or None)
         except ValueError as e: return {"error": str(e)}, 400
+        if providers.native(old) or providers.native(r["provider"]):
+            if r["provider"] != old: sessions.switched(c)  # another program: its conversation starts clean; the same one goes on
+            return r
         for s in sessions.convs.values():  # an idle conversation keeps its old provider: end it, the next message starts on the new one
             if s.ch is c and s.alive(): s.proc.terminate()
     return r
+
+
+def on_this_pc(h, post=False):
+    """The request comes from the app's own page on this PC (never the phone link): a loopback client, this server's own
+    name and port in Host, and the same Origin. A POST must carry the Origin; a same-origin GET has none."""
+    host, org = (h.headers.get("Host") or "").lower(), h.headers.get("Origin")
+    try: local = ipaddress.ip_address(h.client_address[0]).is_loopback
+    except ValueError: local = False
+    return (local and host in {f"{n}:{h.server.server_port}" for n in ("127.0.0.1", "localhost", "[::1]")}
+            and (org.lower() == "http://" + host if org is not None else not post))
+
+
+@route(GET, "/api/ai_accounts")
+def get_ai_accounts(h, q):  # ChatGPT and Google logins on this PC; asks the CLIs only for the page on this PC
+    if not on_this_pc(h) or not ai_accounts.supported():
+        return {"local": False, "accounts": {a: {"installed": False, "status": "unknown"} for a in ai_accounts.AGENTS}}
+    return {"local": True, "accounts": ai_accounts.accounts()}
+
+
+@route(POST, "/api/ai_account")
+def post_ai_account(h, body, c):  # a click: the login, or the agent in the channel's folder, in a console window of its own
+    if not on_this_pc(h, post=True):
+        return {"error": config.L("Só dá para abrir no próprio PC.", "This only opens on the PC itself.", "Esto solo se abre en el propio PC.")}, 403
+    if h.headers.get_content_type() != "application/json": return {"error": "JSON only"}, 415
+    agent, action = body.get("agent"), body.get("action")
+    if agent not in ai_accounts.AGENTS or action not in ai_accounts.ACTIONS: return {"error": "unknown agent or action"}, 400
+    if not c and (action == "open" or body.get("ch") is not None): return {"error": "unknown channel"}, 400
+    if action == "open" and not os.path.isdir(c["cwd"]):
+        return {"error": config.L("A pasta do canal não existe.", "The channel's folder does not exist.", "La carpeta del canal no existe.")}, 400
+    if not ai_accounts.supported():
+        return {"error": config.L("Por enquanto, só no Windows.", "Windows only for now.", "Por ahora, solo en Windows.")}, 501
+    try: ai_accounts.launch(agent, action, c["cwd"] if action == "open" else None)  # the login needs no project: it opens in the home folder
+    except LookupError:
+        return {"error": config.L(f"O programa {agent} não está instalado neste PC.", f"The {agent} program is not installed on this PC.",
+                                  f"El programa {agent} no está instalado en este PC.")}, 404
+    except OSError as e:
+        print("ai_account:", agent, type(e).__name__, file=sys.stderr)
+        return {"error": config.L(f"Não consegui abrir o {agent}.", f"Could not open {agent}.", f"No pude abrir {agent}.")}, 500
+    return {"ok": True}
 
 
 def media_key(path):

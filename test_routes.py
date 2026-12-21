@@ -9,7 +9,7 @@ So a new route needs one `expect(...)` line below.
 import glob, inspect, json, os, re, tempfile, threading, time, urllib.error, urllib.request
 from urllib.parse import quote
 from http.server import ThreadingHTTPServer
-import app, config, system, episodes, channels, automation, sessions, routes, pcsetup, youtube, library, brands, routes_brand
+import app, config, system, episodes, channels, automation, sessions, routes, pcsetup, youtube, library, brands, routes_brand, ai_accounts, support
 
 # ---------- a sandbox: one channel "demo" with one episode "fox", every file the app writes inside a temp folder
 T = tempfile.mkdtemp(prefix="ss_routes_")
@@ -19,7 +19,13 @@ config.PREFS, config.KEYS, config.CHJSON = (os.path.join(T, n) for n in ("prefs.
 config.VIDEOS, config.SKILLS, channels.EXPORTS, config.ENTREGAS = (os.path.join(T, n) for n in ("videos", "skills", "exports", "deliveries"))
 youtube.FILE = os.path.join(T, "youtube.json")  # no YouTube login: nothing here reaches Google
 pcsetup.claude_login = lambda: (False, "")
+support._latest.update(at=time.time(), tag="v99.1.0")  # as if GitHub had just answered
+support._prices.update(at=time.time(), sales={"prices": {"bundle": "59"}})  # and the store
 opened = []; system.open_path = opened.append  # /api/open would open Explorer
+launched, probed = [], []  # codex, gemini and agy: never looked up, asked or opened for real (test_ai_accounts.py tests the module)
+ai_accounts.supported, ai_accounts.command = (lambda: True), (lambda agent: None)
+ACCOUNTS = {"codex": {"installed": True, "status": "connected"}, "gemini": {"installed": True, "status": "unknown"}, "agy": {"installed": False, "status": "missing"}}
+ai_accounts.accounts = lambda: probed.append(1) or ACCOUNTS
 
 C = {"id": "demo", "name": "Demo", "mono": "DM", "about": "", "skill": "demo-video", "cwd": os.path.join(config.VIDEOS, "demo"), "layout": "generic"}
 config.CHANNELS[:] = [C]; config.CH.clear(); config.CH["demo"] = C
@@ -45,11 +51,12 @@ URL = f"http://127.0.0.1:{srv.server_port}"
 hit, log = set(), []
 
 
-def expect(status, path, body=None, raw=None):
+def expect(status, path, body=None, raw=None, **headers):
     """GET path, or POST it with a JSON body (raw: the bytes as they are). Returns the answer, JSON when it is JSON."""
     data = raw if raw is not None else None if body is None else json.dumps(body).encode()
+    headers = {"Content-Type": "application/json"} | {k.replace("_", "-"): v for k, v in headers.items()}
     try:
-        with urllib.request.urlopen(urllib.request.Request(URL + path, data, {"Content-Type": "application/json"}), timeout=60) as r: code, got = r.status, r.read()
+        with urllib.request.urlopen(urllib.request.Request(URL + path, data, headers), timeout=60) as r: code, got = r.status, r.read()
     except urllib.error.HTTPError as e: code, got = e.code, e.read()
     try: got = json.loads(got)
     except ValueError: got = got.decode("utf-8", "replace")
@@ -62,11 +69,15 @@ D, Q = {"ch": "demo", "slug": "fox"}, "ch=demo&slug=fox"
 
 # ---------- GET
 st = expect(200, "/api/state")
-assert [c["id"] for c in st["channels"]] == ["demo"] and len(st["stages"]) == len(config.STAGES) and st["deliveries"] == "deliveries"
+assert [c["id"] for c in st["channels"]] == ["demo"] and len(st["stages"]) == len(config.STAGES) and st["deliveries"] == "deliveries" and st["store"] == config.STORE_URL
 assert "lang" in expect(200, "/api/prefs")
 assert {t["id"] for t in expect(200, "/api/setup?fresh=1")["tools"]} == {"claude", "login", "ffmpeg", "ytdlp"}
 assert isinstance(expect(200, "/api/conversations"), list)
 assert "demo" in expect(200, "/api/status")
+assert expect(200, "/api/new_version")["version"] == "99.1.0"
+assert "Video Studio " + config.VERSION in expect(200, "/api/diagnostic")["text"]
+assert expect(200, "/api/opened_pack") == {"name": ""}
+assert expect(200, "/api/store_prices") == {"bundle": "US$ 59"}
 expect(200, "/api/limits")
 assert expect(200, "/api/yt") == {"client": False, "channels": {}, "money": []}
 assert expect(200, "/api/yt/uploads") == {}
@@ -102,6 +113,18 @@ expect(404, "/entregas/nope.mp4"); expect(404, "/entregas/..%2F..%2Fprefs.json")
 assert 'id="setup"' in expect(200, "/") and "function" in expect(200, "/app.js")  # the UI's own files
 expect(404, "/api/nope")
 
+# the gallery's demo video: Range, so the player can seek; without the file, the static handler's 404
+DEMO, real_dirs = "/gallery/starter-demo.mp4", (config.ROOT, config.UI)
+config.ROOT, config.UI = T, os.path.join(T, "ui")
+try:
+    expect(404, DEMO)
+    os.makedirs(os.path.join(config.UI, "gallery")); open(os.path.join(config.UI, "gallery", "starter-demo.mp4"), "wb").write(b"0123456789")
+    with urllib.request.urlopen(urllib.request.Request(URL + DEMO + "?v=1", headers={"Range": "bytes=2-5"}), timeout=10) as r:
+        assert (r.status, r.read(), r.headers["Content-Range"], r.headers["Content-Type"]) == (206, b"2345", "bytes 2-5/10", "video/mp4")
+    with urllib.request.urlopen(URL + DEMO, timeout=10) as r:
+        assert (r.status, r.read(), r.headers["Accept-Ranges"]) == (200, b"0123456789", "bytes")
+finally: config.ROOT, config.UI = real_dirs
+
 # /events: the page's event stream gets what the bus emits
 got = []
 def listen():
@@ -120,6 +143,14 @@ hit.add(("GET", "/events"))
 assert expect(200, "/api/prefs", {"lang": "en", "bogus": 1}) == {"lang": "en"}
 expect(400, "/api/setup/fix", {"step": "nope"})
 expect(404, "/api/setup/readme", {"ch": "demo"})
+expect(200, "/api/ui_error", {"text": "x"})
+assert expect(200, "/api/open_app", {}) == {"app": "Video Studio"}
+expect(400, "/api/open_app", {"pack": SCRIPT})  # any other file stays closed to the page
+PACK = os.path.join(T, "new.ssengine")
+with open(PACK, "wb") as f: f.write(b"pack bytes")
+expect(200, "/api/open_app", {"pack": PACK})
+assert expect(200, "/api/opened_pack") == {"name": "new.ssengine"} and expect(200, "/api/opened_pack?file=1") == "pack bytes"
+assert expect(200, "/api/opened_pack?file=1") == {"name": ""}  # handed over once
 expect(400, "/api/setup/key", {"name": "PATH", "value": "x"})
 expect(200, "/api/open", {}); assert opened == [config.ENTREGAS]
 expect(200, "/api/open", {**D, "which": "folder"}); assert opened[-1] == EP
@@ -320,6 +351,30 @@ expect(400, "/api/provider", {"ch": BID, "provider": "nope"}); expect(400, "/api
 assert expect(200, "/api/provider", {"ch": BID, "provider": "claude"})["provider"] == "claude"
 assert expect(200, f"/api/connectors?ch={BID}")["connectors"]; expect(400, "/api/connectors?ch=nope")
 expect(400, "/api/connectors", {"ch": BID, "id": "nope", "on": True}); expect(400, "/api/connectors", {"id": "playwright"})
+# ChatGPT and Google logins: only the app's own page on this PC may ask or open them
+A = expect(200, "/api/ai_accounts"); assert A == {"local": True, "accounts": ACCOUNTS}
+far = expect(200, "/api/ai_accounts", Host=f"192.168.0.9:{srv.server_port}")
+assert far["local"] is False and far["accounts"] == {a: {"installed": False, "status": "unknown"} for a in ACCOUNTS} and len(probed) == 1  # nothing asked
+LOGIN, OPEN = {"agent": "codex", "action": "login"}, {"agent": "agy", "action": "open", "ch": BID}
+assert "codex" in expect(404, "/api/ai_account", LOGIN, Origin=URL)["error"]  # not installed (command() is faked above)
+ai_accounts.launch = lambda *a: launched.append(a)
+expect(403, "/api/ai_account", LOGIN)  # no Origin
+for bad in ("http://evil.example", "null", f"https://127.0.0.1:{srv.server_port}", f"http://localhost:{srv.server_port}", "http://127.0.0.1:1"):
+    expect(403, "/api/ai_account", raw=b"", Origin=bad)  # no body: app.foreign() answers without reading it, and Windows may then reset the connection
+expect(403, "/api/ai_account", LOGIN, Host="192.168.0.9:1", Origin="http://192.168.0.9:1")  # the same Origin, but not this server's name
+expect(415, "/api/ai_account", LOGIN, Origin=URL, Content_Type="text/plain")  # what a plain form can send
+for bad in ({}, {"agent": "claude", "action": "login"}, {"agent": "codex", "action": "rm"}, {"agent": ["codex"], "action": "login"},
+            {"agent": "codex", "action": "open"}, {**OPEN, "ch": "nope"}, {**LOGIN, "ch": "nope"}):
+    expect(400, "/api/ai_account", bad, Origin=URL)
+assert launched == []
+assert expect(200, "/api/ai_account", LOGIN, Origin=URL) == {"ok": True} and launched[-1] == ("codex", "login", None)
+assert expect(200, "/api/ai_account", OPEN, Origin=URL) == {"ok": True} and launched[-1] == ("agy", "open", config.CH[BID]["cwd"])
+expect(200, "/api/ai_account", {**LOGIN, "agent": "gemini"}, Origin=URL); assert launched[-1] == ("gemini", "login", None)
+expect(200, "/api/ai_account", {**OPEN, "agent": "gemini"}, Origin=URL); assert launched[-1] == ("gemini", "open", config.CH[BID]["cwd"])
+def broken(*a): raise OSError("secret detail")
+ai_accounts.launch = broken; assert "secret" not in expect(500, "/api/ai_account", LOGIN, Origin=URL)["error"]
+ai_accounts.supported = lambda: False  # macOS and Linux
+assert expect(200, "/api/ai_accounts")["local"] is False and len(probed) == 1; expect(501, "/api/ai_account", LOGIN, Origin=URL)
 # notes on a brand video: the channel note routes, the frame drawn from the layers, the clips and texts as context
 sessions.conv = lambda ch, ep: fake if ch in ("demo", BID) else None
 expect(200, "/api/project_edit", {"ch": BID, "slug": V, "newtrack": {"kind": "overlay"}, "add": [
@@ -332,6 +387,20 @@ assert len(img) == 1 and os.path.isfile(img[0]) and expect(200, f"/api/notes?{VQ
 assert expect(200, "/api/notes_send", {"ch": BID, "slug": V}) == {"sent": 1}
 assert all(w in fake.calls[-1][1] for w in ("logo maior", "Só sábado", "p_o.jpg", "1.00 s"))
 assert expect(200, "/api/brands")["brands"][0]["videos"][0]["slug"] == V
+
+# A local variation keeps the original, copies marked media and starts no new conversation.
+before = len(fake.calls)
+item = {"ch": BID, "rel": "media/p_o.jpg"}
+expect(400, "/api/media_tag", {**item, "tag": "bad"})
+tagged = expect(200, "/api/media_tag", {**item, "tag": "cenario"})
+assert any(m.get("tag") == "cenario" for m in tagged["media"])
+expect(400, "/api/video_variation", {"ch": BID, "slug": V, "topic": ""})
+copy_id = expect(200, "/api/video_variation", {"ch": BID, "slug": V, "topic": "Sexta"})["slug"]
+assert copy_id != V and expect(200, f"/api/project?ch={BID}&slug={copy_id}")["undo"] == 0
+target = {"ch": BID, "slug": copy_id}
+expect(400, "/api/media_use", {**target, "media": []})
+assert expect(200, "/api/media_use", {**target, "media": [item["rel"]]})["added"]
+assert len(fake.calls) == before
 
 # ---------- the route tables
 want = {("GET", p) for p in routes.GET} | {("POST", p) for p in (*routes.POST, *routes.SESSION, "/api/engine_import", "/api/brand/upload")}

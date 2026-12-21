@@ -1,7 +1,7 @@
 """The Setup page: what this PC needs (programs, login, keys) and the button that installs each missing piece.
 """
 import config, channels, sessions, system
-import json, os, shutil, subprocess, threading, time
+import contextlib, importlib.util, json, os, shutil, site, subprocess, sys, threading, time
 
 
 def fresh_path():
@@ -23,7 +23,9 @@ def fresh_path():
 AUTH = {"at": 0.0, "v": (False, "")}  # `claude auth status`, asked at most every 30 s
 FIXES = {}  # deps.ps1 step -> {"state": "running" | "ok" | "fail", "log": its failure line}
 FIX_STEPS = ("ffmpeg", "ytdlp", "claude", "login")  # the installer's own steps (installer/deps.ps1), run again from the page
-# plus "winget:<id>" for a package of PROGRAMS, so a channel's own program installs from the page too
+# plus "winget:<id>" for a package of PROGRAMS, so a channel's own program installs from the page too,
+# and "pip:<style>" for the Python packages a shipped style still lacks
+INSTALLING = threading.Lock()  # one installer at a time: winget and pip both fail when two copies run together
 
 
 def claude_login():
@@ -39,28 +41,83 @@ def claude_login():
     return v
 
 
+def app_python():
+    """The console Python next to the app's own one: the same that runs the engines (channels.engine_args)."""
+    exe = os.path.join(os.path.dirname(sys.executable), "python.exe")
+    return exe if os.name == "nt" and os.path.isfile(exe) else sys.executable
+
+
+def pip_cmd(style):
+    """Installs what the style lacks. The names come from STYLES, never from a pack; ready-made wheels only,
+    so nothing is compiled and no package script runs on this PC."""
+    user = [] if sys.prefix != sys.base_prefix else ["--user"]  # a venv has no user folder
+    return [app_python(), "-m", "pip", "install", *user, "--only-binary=:all:", "--disable-pip-version-check", "--no-input",
+            *style_checks()[style]["packages"]]
+
+
+def see_new_packages():
+    """The first --user install creates a folder Python only looks at when it starts."""
+    folder = site.getusersitepackages()
+    if os.path.isdir(folder) and folder not in sys.path: site.addsitedir(folder)
+    importlib.invalidate_caches()
+
+
 def run_fix(step):
     """One installer step in the background; the page polls FIXES. "login" only opens Claude's login window."""
+    style = step[4:] if step.startswith("pip:") else ""
     pkg = step[7:] if step.startswith("winget:") else ""
-    if step not in FIX_STEPS and pkg not in {h["winget"] for h in channels.PROGRAMS.values() if h.get("winget")}: raise ValueError("unknown step")
+    if step not in FIX_STEPS and style not in STYLES and pkg not in {h["winget"] for h in channels.PROGRAMS.values() if h.get("winget")}: raise ValueError("unknown step")
     if system.PLATFORM != "win32" and step == "login":  # macOS/Linux: Claude's login in a terminal window, the browser opens on claude.ai
         system.new_console([sessions.claude_exe(), "auth", "login", "--claudeai"], "Claude login", os.path.expanduser("~"))
         FIXES[step] = {"state": "ok", "log": ""}; AUTH["at"] = 0
         return
-    if system.PLATFORM != "win32": raise ValueError("install it by hand: " + (system.install_hint(pkg and next((k for k, h in channels.PROGRAMS.items() if h.get("winget") == pkg), "")) or step))  # the buttons run winget and deps.ps1
+    if system.PLATFORM != "win32" and not style: raise ValueError("install it by hand: " + (system.install_hint(pkg and next((k for k, h in channels.PROGRAMS.items() if h.get("winget") == pkg), "")) or step))  # the buttons run winget and deps.ps1
     if (FIXES.get(step) or {}).get("state") == "running": return
     FIXES[step] = {"state": "running", "log": ""}
-    cmd = (["winget", "install", "-e", "--id", pkg, "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] if pkg
+    cmd = (pip_cmd(style) if style else ["winget", "install", "-e", "--id", pkg, "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] if pkg
            else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(config.ROOT, "installer", "deps.ps1"), "-Step", step])
     def go():
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, creationflags=sessions.NOWIN)
+            with INSTALLING if step != "login" else contextlib.nullcontext():
+                p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, creationflags=sessions.NOWIN)
             ok, out = p.returncode == 0, p.stdout + p.stderr
         except Exception as e: ok, out = False, f"{type(e).__name__}: {e}"  # any error ends the step, or its button spins forever
-        fresh_path(); AUTH["at"] = 0
-        fail = [l for l in out.splitlines() if "FAILED" in l]
+        fresh_path(); see_new_packages(); AUTH["at"] = 0
+        fail = [l for l in out.splitlines() if "FAILED" in l or l.startswith("ERROR:")]
         FIXES[step] = {"state": "ok" if ok else "fail", "log": (fail[-1] if fail else out.strip()[-300:]) if not ok else ""}
     threading.Thread(target=go, daemon=True).start()
+
+
+# Programs and Python imports used by the five shipped styles. Only probe known
+# names, never import code or run installation instructions supplied by a pack.
+STYLES = {
+    "in_this_town": ("vs-in-this-town", "blender", ()),
+    "explained3d": ("vs-explained3d-video", "blender", ("numpy", "PIL", "cv2")),
+    "tooncapers": ("vs-tooncapers-video", "", ("numpy", "PIL", "moderngl", "cv2", "kokoro_onnx", "faster_whisper")),
+    "tooncomedy": ("vs-tooncomedy-video", "msedge", ("numpy", "PIL", "playwright", "soundfile", "faster_whisper")),
+    "whyitworks": ("vs-whyitworks-video", "msedge", ("numpy", "PIL", "playwright", "soundfile", "faster_whisper")),
+}
+PACKAGES = {"PIL": "Pillow", "cv2": "opencv-python-headless", "kokoro_onnx": "kokoro-onnx", "faster_whisper": "faster-whisper"}
+
+
+def style_checks():
+    importlib.invalidate_caches()
+    have = {m: importlib.util.find_spec(m) is not None for _, _, mods in STYLES.values() for m in mods}
+    programs = {p: bool(channels.find_program(p)) for p in ("blender", "msedge", "ffmpeg", "ffprobe")}
+    checks = {}
+    for key, (skill, tool, mods) in STYLES.items():
+        missing = [p for p in (tool, "ffmpeg", "ffprobe") if p and not programs[p]]
+        packages = [PACKAGES.get(m, m) for m in mods if not have[m]]
+        steps = [program_fix(p) for p in missing] + ([f"pip:{key}"] if packages else [])
+        checks[key] = {"skill": skill, "missing": missing, "packages": packages, "steps": list(dict.fromkeys(s for s in steps if s))}
+    return checks
+
+
+def program_fix(name):
+    """The run_fix step that installs this program, or "" (off Windows the page shows a command instead)."""
+    h = channels.PROGRAMS.get(name, {})
+    if system.PLATFORM != "win32": return ""
+    return h.get("fix") or (f"winget:{h['winget']}" if h.get("winget") else "")
 
 
 def setup_state():
@@ -72,18 +129,26 @@ def setup_state():
              {"id": "login", "ok": login, "fix": "login", "need": True, "who": email},
              {"id": "ffmpeg", "ok": have("ffmpeg", "ffprobe"), "fix": "ffmpeg" if win else "", "need": True, "hint": system.install_hint("ffmpeg")},
              {"id": "ytdlp", "ok": have("yt-dlp"), "fix": "ytdlp" if win else "", "need": False, "hint": system.install_hint("yt-dlp")}]
-    saved, chans = config.load_keys(), []
+    saved, chans, styles = config.load_keys(), [], style_checks()
     for c in config.CHANNELS:
         n = channels.needs_of(c) if os.path.isdir(c["cwd"]) else None
-        if n and (n["programs"] or n["env"]):
+        style_id = next((k for k, s in styles.items() if s["skill"] == c.get("skill")), "")
+        style = styles.get(style_id)
+        if n and (n["programs"] or n["env"] or style):
             progs = []
-            for p in n["programs"]:
+            if style and style["packages"]:
+                exe = os.path.basename(sys.executable).lower()
+                py = "py -%s.%s" % sys.version_info[:2] if win and exe in ("python.exe", "pythonw.exe") else "python3"
+                progs.append({"name": "Python · " + ", ".join(style["packages"]), "ok": False,
+                              "fix": f"pip:{style_id}", "hint": py + " -m pip install " + " ".join(style["packages"])})
+            for p in dict.fromkeys([*n["programs"], *(style["missing"] if style else [])]):
                 at, h = channels.find_program(p), channels.PROGRAMS.get(p, {})
                 progs.append({"name": p, "ok": bool(at), "at": at if at and not shutil.which(p) else "",  # found outside PATH: say where
-                              "fix": "" if not win else h.get("fix") or (f"winget:{h['winget']}" if h.get("winget") else ""), "url": h.get("url", ""), **({"hint": system.install_hint(p)} if system.install_hint(p) else {})})
+                              "fix": program_fix(p), "url": h.get("url", ""), **({"hint": system.install_hint(p)} if system.install_hint(p) else {})})
             chans.append({"id": c["id"], "name": c["name"], "programs": progs, "readme": bool(engine_readme(c)),
                           "keys": [{"name": e, "ok": bool(os.environ.get(e)), "saved": e in saved} for e in n["env"]]})
-    return {"tools": tools, "channels": chans, "fixes": FIXES, "ok": all(t["ok"] for t in tools if t["need"]), "winget": not win or have("winget")}  # only Windows installs through winget
+    return {"tools": tools, "channels": chans, "styles": styles, "fixes": FIXES,
+            "ok": all(t["ok"] for t in tools if t["need"]), "winget": not win or have("winget")}
 
 
 def engine_readme(c):

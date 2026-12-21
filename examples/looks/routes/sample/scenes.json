@@ -1,0 +1,18 @@
+{
+  "1": {
+    "preset": "routes",
+    "title": "Portugal",
+    "kicker": "AN IMAGINED JOURNEY",
+    "to": 1,
+    "view": ["all", [1]],
+    "map": {
+      "stops": [
+        {"name": "Porto", "at": [-8.621947, 41.151952]},
+        {"name": "Lisbon", "at": [-9.146812, 38.724669]},
+        {"name": "Faro", "at": [-7.933273, 37.01708]}
+      ]
+    }
+  },
+  "2": {"preset": "routes", "to": 2, "view": [[1, 2]]},
+  "3": {"preset": "routes", "to": 3, "view": [[2, 3], "all"]}
+}

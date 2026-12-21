@@ -1,5 +1,10 @@
 // Video Studio UI: channel sidebar, episode pages (Visão geral and the steps) + Claude chat, episodes and deliveries.
 const $ = s => document.querySelector(s);
+// errors nobody catches go to the app's log, which "Copiar diagnóstico" reads (support.py). At most 20 per page load.
+let errorsSent = 0;
+const reportError = e => errorsSent++ < 20 && fetch('/api/ui_error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: String(e?.stack || e?.message || e) }) }).catch(() => {});
+addEventListener('error', e => reportError(e.error || `${e.message} ${e.filename}:${e.lineno}`));
+addEventListener('unhandledrejection', e => reportError(e.reason));
 // opened from another device (the phone, over Tailscale): download buttons instead of the PC's folder buttons
 if (!['127.0.0.1', 'localhost'].includes(location.hostname)) document.documentElement.classList.add('remote');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10,12 +15,43 @@ const mdDoc = s => String(s).split(/\n{2,}/).map(b => b.split('\n').map(l => {
   return h ? `<h${n}>${md(h[2])}</h${n}>` : li ? `<li>${md(li[1])}</li>` : l.trim() ? `<p>${md(l)}</p>` : '';
 }).join('').replace(/(?:<li>.*?<\/li>)+/g, m => `<ul>${m}</ul>`)).join('');
 const money = v => I18N.lang === 'en' ? '$' + Math.max(0, v).toFixed(2) : 'US$ ' + Math.max(0, v).toLocaleString(I18N.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const shortModel = m => (m || '').replace(/^claude-/, '').replace(/-\d.*$/, '');
+// the picker's option for a model Claude Code reports: the same id, or its family ("opus", or an id with a date at the end)
+const modelOption = m => { const all = [...$('#model').options].map(o => o.value), family = /opus|sonnet|haiku|fable/.exec(m || '')?.[0]; return all.find(v => v === m) || (family && all.find(v => v.includes(family))) || all[0]; };
 const post = (url, body = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+
+// ---------- questions and messages: the app's own window instead of the browser's "127.0.0.1 says" ----------
+// ask() gives true or false; with a value it shows a text field and gives the text, or null. The text is already translated.
+// danger: red button; careful: Cancel has the focus, so a stray Enter does nothing.
+function ask(message, { yes = I18N.t('Continuar'), danger = false, careful = danger, value = null, only = false } = {}) {
+  const box = document.createElement('dialog'), [title, ...rest] = message.split('\n');
+  box.className = 'ask no-i18n';
+  box.setAttribute('role', 'alertdialog');
+  box.setAttribute('aria-labelledby', 'ask-title');
+  box.setAttribute('aria-describedby', 'ask-text');
+  const text = rest.join('\n').trim();
+  box.innerHTML = `<form method="dialog"><strong id="ask-title">${esc(title)}</strong><p id="ask-text"${text ? '' : ' hidden'}>${esc(text)}</p>
+    ${value === null ? '' : `<input name="value" autocomplete="off" aria-labelledby="ask-title" value="${esc(value)}">`}
+    <div class="ask-acts">${only ? '' : `<button value="" formnovalidate>${esc(I18N.t('Cancelar'))}</button>`}<button value="yes" class="${danger ? 'danger' : 'primary'}">${esc(yes)}</button></div></form>`;
+  document.body.append(box);
+  const back = document.activeElement;
+  box.showModal();
+  const field = box.querySelector('input'), [first] = box.querySelectorAll('button');
+  if (field) {  // Enter in the field confirms: the first submit button of a form is its default, and here that is Cancel
+    field.select();
+    field.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); box.close('yes'); } };
+  } else (careful ? first : box.querySelector('[value=yes]')).focus();
+  return new Promise(done => box.addEventListener('close', () => {
+    const ok = box.returnValue === 'yes', typed = field?.value;
+    box.remove();
+    if (back?.isConnected) back.focus({ preventScroll: true });
+    done(value === null ? ok : ok ? typed : null);
+  }, { once: true }));
+}
+const tell = message => ask(message, { yes: I18N.t('Entendi'), only: true });
 
 let DATA = { stages: [], channels: [], models: {} };
 // every video or picture sets the shape of its box (--arw/--arh, read by the CSS) from the file itself,
@@ -45,11 +81,72 @@ function addOpen(k, after = activeKey()) {
 }
 const sideAll = () => DATA.channels.forEach(ch => sideAgents({ ch }));
 
+// ---------- which AI answers each channel's chat ----------
+// /api/providers is read once at boot; after that chset.js (a saved change) and a live "init" event keep PROV current
+let PROV = { providers: {}, channels: {} }, provLoaded = false;
+const NATIVE = { codex: 'ChatGPT · Codex', gemini_cli: 'Gemini CLI' };  // answer on the user's own login, not through Claude Code
+const provOf = ch => PROV.channels[ch]?.provider || 'claude';
+const isNative = p => !!(PROV.providers[p]?.native || NATIVE[p]);
+const aiName = ch => { const p = provOf(ch); return p === 'claude' ? 'Claude' : PROV.providers[p]?.label || NATIVE[p] || p; };
+// a fixed interface text, translated, with this channel's AI in Claude's place; never for text the user or the AI wrote
+const aiT = (s, ch = cur) => I18N.t(s).replace(/\bClaude\b(?! Code)/g, () => aiName(ch));
+window.studioProvider = provOf;
+window.studioAssistant = aiName;
+function provChanged(ch = null) {  // null: the whole list came
+  for (const st of Object.values(S)) if (!ch || st.ch.id === ch) {
+    const p = st.msgs.querySelector(':scope > .empty');
+    if (p) p.innerHTML = emptyHtml(st.ch, st.key);
+    badge(st);
+  }
+  if (isCh(cur) && (!ch || ch === cur)) { sendNote(''); paintAi(); setTally(cs()); renderPage(); }
+  dispatchEvent(new CustomEvent('studio-provider', { detail: { ch, provider: provOf(ch), assistant: aiName(ch) } }));
+}
+function setProviders(p) {
+  if (!p?.providers) return;
+  const sig = x => JSON.stringify([Object.entries(x.channels).map(([id, v]) => [id, v.provider, v.model || '']).sort(), Object.entries(x.providers).map(([id, v]) => [id, v.label, !!v.native])]);
+  const next = { ...p, channels: p.channels || {} }, same = provLoaded && sig(next) === sig(PROV);
+  PROV = next; provLoaded = true;
+  if (!same) provChanged();
+}
+function setProvider(ch, provider, model) {  // model undefined: not known here
+  const now = PROV.channels[ch];
+  if (provOf(ch) === provider && (model === undefined || (model || '') === (now?.model || ''))) return;
+  if (provider === 'claude') delete PROV.channels[ch]; else PROV.channels[ch] = { provider, model };
+  provChanged(ch);
+}
+window.addEventListener('studio-new-provider', ({ detail: { ch, provider } }) => setProvider(ch, provider));
+const loadProviders = () => fetch('/api/providers', { signal: AbortSignal.timeout?.(5000) }).then(r => r.ok ? r.json() : null).then(setProviders).catch(() => {});
+// the chat panel's fixed texts that name the AI: [element, attribute, text]
+const AI_TXT = [['#chat', 'aria-label', 'Claude'], ['#chat-close', 'aria-label', 'Fechar painel do Claude'], ['#chat-close', 'title', 'Fechar painel do Claude'],
+  ['#chat-toggle', 'title', 'Mostrar ou esconder o Claude'], ['#chat-more', 'aria-label', 'Opções do Claude'], ['#chat-menu', 'aria-label', 'Opções do Claude'],
+  ['#sugg', 'aria-label', 'Sugestões para o Claude'], ['#input', 'aria-label', 'Mensagem para o Claude'],
+  ['#composer .kbd', 'title', 'Enter envia. Shift+Enter quebra a linha. Ctrl+C para o Claude.'],
+  ['#chime-on', 'title', 'Toca um som curto quando o Claude espera você e o app não está na frente']];
+// the chat's name, model and options for the channel on screen; Claude's own controls and plan usage leave with a native account
+function paintAi() {
+  const on = isCh(cur), p = on ? provOf(cur) : 'claude', nat = isNative(p);
+  $('#lim-btn').hidden = nat;
+  if (!on) return;
+  for (const [sel, attr, text] of AI_TXT) $(sel).setAttribute(attr, aiT(text));
+  $('#chat-more').title = I18N.t(nat ? 'Modelo, som de aviso e ajustes' : 'Modelo, esforço, som de aviso e custo');
+  for (const sel of ['#f-effort', '#f-cost', '#open-conv']) $(sel).hidden = nat;
+  $('#f-model').hidden = p !== 'claude'; $('#f-ai-model').hidden = p === 'claude';
+  const st = cs(), own = st.nodes.get('claude').model;  // only ever a Claude model; another AI's is in PROV or in its init event
+  const said = st.aiModel?.p === p && st.aiModel.m !== aiName(cur) && st.aiModel.m;  // a native program that names no model sends its own name
+  const m = p === 'claude' ? own : PROV.channels[cur].model || said || '';
+  $('#model').value = modelOption(own);
+  $('#ai-model').textContent = m || I18N.t('Padrão da sua conta');
+  $('#chat-name').textContent = aiName(cur); $('#chat-name').title = m ? `${aiName(cur)}, ${m}` : aiName(cur);
+  newEpTitle();
+}
+const newEpTitle = () => { $('#new-ep').title = aiT($('#new-ep').disabled ? 'Disponível depois que você aprovar o estilo e o Claude escrever a skill do canal' : 'Começa uma conversa nova para um episódio novo neste canal'); };
+
 // ---------- per-conversation state: each episode has its own Claude, and several can work at once ----------
+const emptyHtml = (ch, key) => `<strong>${esc(ch.name)}</strong>${esc(aiT(ch.kind === 'brand' ? 'Peça qualquer mudança no vídeo, com suas palavras. O Claude muda os arquivos deste vídeo sozinho; qualquer outra coisa aparece aqui para você aprovar.' : anEp(key.split(':')[1]) ? 'Pergunte sobre os números desta aba: esta conversa é só dela. Tudo que o Claude quiser rodar aparece aqui para você aprovar.' : 'Peça um episódio novo ou continue um da aba Episódios. Tudo que o Claude quiser rodar aparece aqui para você aprovar.', ch.id))}`;  // inside .msgs, which the page translator skips
 function mkState(ch, key) {
   const msgs = document.createElement('div');
   msgs.className = 'msgs'; msgs.hidden = true;
-  msgs.innerHTML = `<p class="empty"><strong>${esc(ch.name)}</strong>${I18N.t(ch.kind === 'brand' ? 'Peça qualquer mudança no vídeo, com suas palavras. O Claude muda os arquivos deste vídeo sozinho; qualquer outra coisa aparece aqui para você aprovar.' : anEp(key.split(':')[1]) ? 'Pergunte sobre os números desta aba: esta conversa é só dela. Tudo que o Claude quiser rodar aparece aqui para você aprovar.' : 'Peça um episódio novo ou continue um da aba Episódios. Tudo que o Claude quiser rodar aparece aqui para você aprovar.')}</p>`;  // inside .msgs, which the page translator skips
+  msgs.innerHTML = `<p class="empty">${emptyHtml(ch, key)}</p>`;
   $('#msgs-wrap').appendChild(msgs);
   const st = {
     ch, key, ep: key.split(':')[1] === 'new' ? null : key.split(':')[1], msgs, nodes: new Map(),
@@ -74,7 +171,7 @@ function resetState(k) {
   st.msgs.remove();
   delete S[k];
   const fresh = stOf(k);
-  fresh.draft = st.draft; fresh.opened = st.opened;
+  fresh.draft = st.draft; fresh.opened = st.opened; fresh.aiModel = st.aiModel;
   if (isCur(fresh)) showConv();
   badge(fresh);
 }
@@ -173,7 +270,7 @@ function permWhat(p) {
   const m = t.match(/^mcp__(.+?)__(.+)$/);  // mcp__elevenlabs__text_to_speech -> "usar text to speech (elevenlabs)"
   return m ? `usar ${m[2].replace(/_/g, ' ')} (${m[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')})` : `usar a ferramenta ${t}`;
 }
-const permSay = (st, p) => `${st.nodes.get(p.agent)?.title ? `O agente “${st.nodes.get(p.agent).title}”` : 'O Claude'} quer ${permWhat(p)}`;
+const permSay = (st, p) => `${st.nodes.get(p.agent)?.title ? `O agente “${st.nodes.get(p.agent).title}”` : `O ${aiName(st.ch.id)}`} quer ${permWhat(p)}`;
 function permCard(st, p) {
   if (p.tool === 'AskUserQuestion') return askCard(st, p);
   const body = p.input?.command || JSON.stringify(p.input, null, 2);
@@ -211,19 +308,51 @@ document.addEventListener('click', e => {
 });
 
 const input = $('#input');
-$('#composer').onsubmit = e => {
+// why a message was not sent, under the box; whileBusy: the note leaves when the turn ends
+const sendNote = (text, whileBusy = false) => { const n = $('#send-note'); n.textContent = text; n.hidden = !text; n.dataset.busy = whileBusy ? 1 : ''; };
+$('#composer').onsubmit = async e => {
   e.preventDefault();
-  const text = input.value.trim();
-  if (!text || !cs()) return;
-  input.value = ''; cs().draft = ''; store.set('ss.draft.' + cs().key, '');
+  const text = input.value.trim(), st = cs();
+  if (!text || !st) return;
+  const nat = isNative(provOf(st.ch.id));
+  // a native account takes one message at a time (Claude queues them): the text stays in the box
+  if (nat && (st.sending || busy(st))) return sendNote('Espere a resposta terminar ou clique em Parar. O texto continua aqui.', true);
   const [, cmd, args] = text.match(/^\/([\w:-]+)\s*([\s\S]*)$/) || [];
+  const term = SIDE.includes(cmd) || (TERM.includes(cmd) && !args);
+  if (nat && term) return sendNote('Este comando é do Claude Code e não funciona com esta IA. O texto continua aqui.');
+  input.value = ''; st.draft = ''; store.set('ss.draft.' + st.key, ''); sendNote('');
   // terminal commands open in a terminal on a copy of this conversation, so they answer even while Claude works
-  if (SIDE.includes(cmd) || (TERM.includes(cmd) && !args)) {
+  if (term) {
     api('/api/terminal', { text });
-    return addMsg(cs(), `Abri ${esc(text)} num terminal, numa cópia desta conversa.`, 'sep');
+    return addMsg(st, `Abri ${esc(text)} num terminal, numa cópia desta conversa.`, 'sep');
   }
-  api('/api/say', { text });
+  st.sending = true;
+  dropTyped(st);
+  if (nat) st.typed = { text, p: provOf(st.ch.id) };
+  const r = await api('/api/say', { text }, st).catch(() => null);
+  if (r?.ok) return setTimeout(() => { st.sending = false; }, 1500);  // by then the "running" event is here
+  st.sending = false; dropTyped(st);
+  const err = r && (await r.json().catch(() => ({}))).error;
+  st.draft = st.draft ? `${text}\n${st.draft}` : text; store.set('ss.draft.' + st.key, st.draft);  // not sent: the text comes back, before anything typed since
+  if (isCur(st)) { input.value = st.draft; sendNote(err || 'A mensagem não foi enviada. O texto continua aqui.'); }
 };
+// st.typed: the message you sent by hand to a native account, in memory only, until the program opens (init) or the turn ends
+function dropTyped(st) { st.typed = null; st.msgs.querySelectorAll('.ai-recover').forEach(b => b.remove()); }
+// under a native account's error: its settings, and your message back in the box when the program never opened
+function nativeFix(st, typed) {
+  const d = addMsg(st, `<button type="button" class="small" aria-haspopup="dialog">${esc(I18N.t('IA e contas'))}</button>`, 'ai-fix');
+  d.firstElementChild.onclick = () => ChannelSettings.open(st.ch.id);
+  if (!typed) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'small ai-recover'; b.textContent = I18N.t('Recuperar mensagem');
+  b.onclick = () => {
+    if (!isCur(st)) return;
+    if (provOf(st.ch.id) !== typed.p) return dropTyped(st);
+    if (input.value || st.draft) { sendNote('A caixa já tem texto. Envie ou apague esse texto antes de recuperar a mensagem.'); return input.focus(); }
+    b.remove(); sendNote(''); prefill(typed.text);
+  };
+  d.append(b); toEnd(st);
+}
 const SIDE = ['usage', 'context', 'cost', 'status', 'help', 'skills', 'stats', 'release-notes'];
 const TERM = ['mcp', 'config', 'agents', 'permissions', 'hooks', 'plugin', 'plugins', 'theme', 'login', 'logout', 'resume', 'ide',
   'statusline', 'terminal-setup', 'keybindings', 'doctor', 'memory', 'vim', 'rewind', 'export'];
@@ -237,9 +366,9 @@ addEventListener('keydown', e => {
 });
 // on a touch screen Enter is a new line, like any chat app; Enviar sends
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); $('#composer').requestSubmit(); } });
-input.addEventListener('input', () => { const st = cs(); if (st) { st.draft = input.value; store.set('ss.draft.' + st.key, input.value); } });
+input.addEventListener('input', () => { const st = cs(); if (!$('#send-note').dataset.busy) sendNote(''); if (st) { st.draft = input.value; store.set('ss.draft.' + st.key, input.value); } });
 $('#stop').onclick = () => { cs().stopped = true; api('/api/interrupt', { }); };
-$('#model').onchange = e => api('/api/model', { model: e.target.value === 'fable' ? 'claude-fable-5-2' : e.target.value });
+$('#model').onchange = e => api('/api/model', { model: e.target.value });
 $('#ch-settings').onclick = () => { $('#chat-menu').hidePopover(); ChannelSettings.open(cur); };
 $('#effort').onchange = e => api('/api/effort', { effort: e.target.value });
 $('#open-conv').onclick = async () => {
@@ -258,7 +387,7 @@ $('#convs-list').onclick = async e => {
   $('#convs').close(); cs().msgs.dataset.loading = I18N.t('Abrindo a conversa…');
   const r = await api('/api/attach', { id: b.dataset.id }).finally(() => delete cs().msgs.dataset.loading);
   if (r.ok) setTab('studio');
-  else alert(I18N.t(r.status === 409 ? 'O Claude deste canal está esperando uma aprovação. Responda antes de trocar de conversa.' : 'Não achei essa conversa.'));
+  else tell(I18N.t(r.status === 409 ? 'O Claude deste canal está esperando uma aprovação. Responda antes de trocar de conversa.' : 'Não achei essa conversa.'));
 };
 // the first time an episode is shown, the backend makes its conversation (its saved one, or a copy of the one that made it)
 async function openEp(st) {
@@ -269,16 +398,50 @@ async function openEp(st) {
   if (!r.ok) st.opened = false;
 }
 // a new episode already under way is shown again; "Nova conversa" starts it over
-$('#new-ep').onclick = async () => {
-  store.set('ss.ep.' + cur, '');
-  const st = cs(), r = await (await api('/api/new_episode', {}, st)).json();
-  if (!r.kept && !st.draft) { st.draft = `Vamos fazer um ${st.ch.name} novo sobre: `; store.set('ss.draft.' + st.key, st.draft); }
-  showConv(); setTab('studio'); input.focus();
-};
-$('#reset').onclick = () => {
+async function newEpisode(draft, mine) {  // draft: the text left in the box to edit; never sent, never over a draft or a conversation already there. mine: the app's own last draft (guided.js)
+  const ch = cur, key = ch + ':new', here = () => `${cur}|${tab}|${activeKey()}`, from = here();
+  const r = await api('/api/new_episode', {}, stOf(key)).then(x => x.ok ? x.json() : null).catch(() => null);
+  if (here() !== from) return;  // you went to another channel or page while it answered
+  if (!r) return tell(I18N.t('O app não respondeu. Tente de novo.'));
+  const st = stOf(key);
+  const named = I18N.t('Vamos fazer um {} novo sobre: ').replace('{}', () => st.ch.name);
+  const blank = window.isGuided?.(st.ch) ? I18N.t('Vamos fazer um vídeo novo sobre: ') : named;  // a Marketplace style's name is not a kind of video
+  if (!r.kept && (!st.draft || (draft && [blank, named, mine].includes(st.draft)))) { st.draft = draft || blank; store.set('ss.draft.' + key, st.draft); }  // left untouched, it is not the user's draft
+  store.set('ss.ep.' + ch, '');
+  showConv(); setTab('studio');
+  chatOff(false, true);  // a hidden chat would hide the box; your own open/closed choice stays saved
+  if (draft && st.draft !== draft) sendNote(r.kept ? 'Este canal já tem uma conversa de episódio novo. O pedido novo não foi colocado aqui.' : 'Seu rascunho foi mantido. Para usar o pedido novo, apague este texto e escolha de novo na página do canal.');
+  input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+}
+$('#new-ep').onclick = () => newEpisode();
+// the example channel before its first episode: [title, what moves on screen, draft, icon], each one made for a scene preset of its engine
+const STARTER = [
+  ['Por que não sentimos a Terra girar?', 'Globo 3D girando', 'Vamos fazer um episódio sobre por que não sentimos a Terra girar, mesmo a cerca de 1.670 km/h no equador. Quero ver o globo girando, com um marcador no equador.',
+    '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/>'],
+  ['A Terra viaja a 107.000 km/h', 'Órbita ao redor do Sol', 'Vamos fazer um episódio sobre a velocidade da Terra ao redor do Sol: cerca de 107.000 km/h. Quero ver a órbita, com um contador subindo até esse número.',
+    '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><circle cx="19" cy="8.5" r="1.6" fill="currentColor"/>'],
+  ['Três cones enchem um cilindro', 'Formas 3D na mesma escala', 'Vamos fazer um episódio sobre por que três cones cheios enchem um cilindro com a mesma base e a mesma altura. Quero ver as formas 3D lado a lado, na mesma escala.',
+    '<path d="M6.5 5L2.5 18h8z"/><ellipse cx="17" cy="6.5" rx="4" ry="1.8"/><path d="M13 6.5v10c0 2.4 8 2.4 8 0v-10"/>'],
+];
+const setupNote = () => typeof SETUP !== 'undefined' && SETUP && !SETUP.ok ? '<p class="starter-note"><span>Falta preparar este PC para fazer vídeos.</span> <button class="link" id="starter-setup">Abrir a Configuração</button></p>' : '';
+// a gallery engine (gallery_packs.py) before its first episode: its sample episode is one click away
+const LOOK_SKILL = /^vs-(lowpoly|comic|orbit|routes|data)-video$/;
+const hasSample = ch => LOOK_SKILL.test(ch.skill);  // the Marketplace engines have their own first screen (guided.js)
+const SAMPLE_DRAFT = 'Quero começar pelo episódio de exemplo deste canal. Leia _engine/sample/script_v1.md e _engine/sample/scenes.json e copie os dois para uma pasta de episódio nova, com um nome que ainda não existe. Depois me mostre o roteiro e espere a minha aprovação antes de continuar.';
+const lookHtml = () => `<div class="empty-state none starter-empty"><h3>Faça seu primeiro vídeo</h3><p>Este canal já vem com um episódio de exemplo. Comece por ele ou crie o seu.</p>
+  <div class="starter-acts"><button data-new-ep>Criar episódio</button><button class="primary" id="look-sample">Começar pelo exemplo</button></div>
+  <p class="starter-note">O pedido do exemplo vira uma mensagem no chat. Você edita e envia quando quiser.</p>
+  ${setupNote()}</div>`;
+const starterHtml = () => `<div class="empty-state none starter-empty"><h3>Faça seu primeiro vídeo</h3><p>Veja um exemplo pronto, escolha um tema ou comece com a sua ideia.</p>
+  <div class="starter-acts"><button id="starter-watch">Ver exemplo</button><button class="primary" data-new-ep>Criar episódio</button></div>
+  <div class="starter-topics">${STARTER.map(([t, d, , ic], i) => `<button data-starter-topic="${i}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span><strong>${t}</strong><small>${d}</small></span></button>`).join('')}</div>
+  <p class="starter-note">O tema vira uma mensagem no chat. Você edita e envia quando quiser.</p>
+  ${setupNote()}</div>`;
+$('#reset').onclick = async () => {
   $('#work-pop').hidePopover();
-  if (cs().status === 'running' && !confirm(I18N.t('O Claude ainda está trabalhando. Começar uma conversa nova mesmo assim?'))) return;
-  api('/api/reset', { });
+  const st = cs();
+  if (cs().status === 'running' && !await ask(aiT('O Claude ainda está trabalhando. Começar uma conversa nova mesmo assim?'), { yes: I18N.t('Começar') })) return;
+  if (cs() === st) api('/api/reset', { });
 };
 
 function setTally(st) {
@@ -288,9 +451,12 @@ function setTally(st) {
   const label = { idle: 'pronto', stopped: 'pronto', starting: 'iniciando', running: 'trabalhando', wait: 'esperando você' }[busy];
   $('#state').className = 'tally ' + busy; $('#state').textContent = label;
   $('#stop').hidden = !(busy === 'running' || busy === 'wait');
+  const hold = isNative(provOf(st.ch.id)) && busy !== 'idle' && busy !== 'stopped';
+  $('#send').setAttribute('aria-disabled', String(hold));  // not "disabled": it keeps the focus, and a click says why
+  if (!hold && $('#send-note').dataset.busy) sendNote('');
   const unread = st.unread && document.body.classList.contains('chat-off');
   $('#chat-toggle').dataset.state = busy === 'wait' ? 'wait' : unread ? 'unread' : { running: 'running', starting: 'running' }[busy] || '';
-  $('#chat-toggle-l').textContent = 'Painel do Claude' + (busy === 'wait' ? ', esperando você' : unread ? ', resposta nova' : '');
+  $('#chat-toggle-l').textContent = aiT('Painel do Claude') + (busy === 'wait' ? I18N.t(', esperando você') : unread ? I18N.t(', resposta nova') : '');
   ovClaude(st);
 }
 const ofCh = id => Object.values(S).filter(s => s.ch.id === id);
@@ -302,7 +468,7 @@ function badge(st) {
   const all = ofCh(st.ch.id), n = all.reduce((a, s) => a + Object.keys(s.perms).length, 0), run = all.some(s => busy(s) === 'running');
   b.className = 'badge' + (n ? ' wait' : run ? ' running' : '');
   b.textContent = n || '';
-  b.title = n ? `${n} pedido${n > 1 ? 's' : ''} esperando você` : run ? 'Claude trabalhando' : '';
+  b.title = n ? `${n} pedido${n > 1 ? 's' : ''} esperando você` : run ? aiT('Claude trabalhando', st.ch.id) : '';
 }
 
 // ---------- events from the backend ----------
@@ -314,7 +480,7 @@ function live(st) {
   st.msgs.appendChild(st.liveEl);  // stays last
   const T = window.I18N?.t || (x => x);
   const tk = st.thinkTok ? T(`, ${st.thinkTok >= 1000 ? (st.thinkTok / 1000).toLocaleString(I18N.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mil' : st.thinkTok} tokens de raciocínio`) : '';
-  st.liveEl.innerHTML = `<div class="live-head">✻ ${esc(T(st.doing || (st.booting ? 'Iniciando o Claude' : 'Pensando')))}… ${dur(Date.now() - st.since)}${tk}</div>` +
+  st.liveEl.innerHTML = `<div class="live-head">✻ ${esc(!st.doing && st.booting ? aiT('Iniciando o Claude', st.ch.id) : T(st.doing || 'Pensando'))}… ${dur(Date.now() - st.since)}${tk}</div>` +
     (st.draftText ? `<div class="msg">${md(st.draftText)}</div>` : '');
   toEnd(st);
 }
@@ -334,24 +500,32 @@ const H = {
   thinking(st, e) { if (st.since) { st.thinkTok = e.tokens; st.doing = 'Pensando'; live(st); } },
   delta(st, e) { if (st.since) { st.draftText += e.text; st.doing = 'Escrevendo'; live(st); } },
   init(st, e) {
-    st.booting = false;
-    $('#auth').textContent = e.auth === 'none' ? 'Claude conectado pelo seu plano' : 'Claude conectado (' + e.auth + ')';
-    $('#auth').classList.add('ok');
-    st.nodes.get('claude').model = e.model;
+    st.booting = false; dropTyped(st);
+    const p = e.provider || 'claude';
+    if (e.provider && (!provLoaded || fresh(e))) setProvider(st.ch.id, p);  // a replayed init may be from before a switch
+    if (p === 'claude') {
+      $('#auth').textContent = e.auth === 'none' ? 'Claude conectado pelo seu plano' : 'Claude conectado (' + e.auth + ')';
+      $('#auth').classList.add('ok');
+      st.nodes.get('claude').model = e.model;
+    } else if (e.model) st.aiModel = { p, m: String(e.model) };
+    if (isCur(st)) paintAi();
   },
   status(st, e) {
     st.status = e.state;
     if (e.state === 'starting') st.booting = true;
     if ((e.state === 'running' || e.state === 'starting') && !st.since) { st.since = e.t * 1000; st.thinkTok = 0; st.draftText = ''; st.doing = ''; live(st); }
-    if (e.state === 'stopped' || e.state === 'idle') { st.since = 0; endLive(st); }
+    if (e.state === 'stopped' || e.state === 'idle') { st.since = 0; st.sending = false; endLive(st); }
     setTally(st);
   },
   shell_start(st, e) {
     addNode(st, e.id, { kind: 'shell', title: e.desc || 'Processo', sub: e.cmd || 'em segundo plano', state: 'running' });
     sideAgents(st);
   },
-  model(st, e) { st.nodes.get('claude').model = e.model; if (isCur(st)) $('#model').value = shortModel(e.model) || 'opus'; },
-  user(st, e) { addMsg(st, md(e.text), 'msg user' + (e.hist ? ' hist' : '')); },
+  model(st, e) { st.nodes.get('claude').model = e.model; if (isCur(st)) paintAi(); },
+  user(st, e) {
+    if (st.typed && st.typed.text !== e.text) st.typed = null;  // the app's own message is the one under way: never offered back
+    addMsg(st, md(e.text), 'msg user' + (e.hist ? ' hist' : ''));
+  },
   attached(st, e) { addMsg(st, esc(I18N.t(`Conversa aberta de ${e.cwd.split(/[\\/]/).filter(Boolean).pop()}. As mensagens mais claras abaixo são o fim dela.`)), 'sep'); },
   text(st, e) {
     const n = nodeOf(st, e.agent);
@@ -414,16 +588,20 @@ const H = {
     // e.cost adds up over one claude process; costBase holds earlier processes.
     // init comes on every turn, so a new process shows as the running total going down:
     // the backend reports the first turn after a --resume as 0
-    if ((e.cost || 0) < st.procCost) { st.costBase += st.procCost; st.procCost = 0; st.tokBase += st.procTok; st.procTok = 0; }
+    // a native account reports no cost: none is shown or added, and the Claude process before it is closed
+    const native = e.native || e.cost === null, ms = e.duration_ms ?? (st.since ? e.t * 1000 - st.since : 0);
+    if (native || (e.cost || 0) < st.procCost) { st.costBase += st.procCost; st.procCost = 0; st.tokBase += st.procTok; st.procTok = 0; }
     const turn = (e.cost || 0) - st.procCost;
-    st.procCost = e.cost || st.procCost;
-    st.procTok = e.tok_out || st.procTok;
+    if (!native) { st.procCost = e.cost || st.procCost; st.procTok = e.tok_out || st.procTok; }
     if (isCur(st)) $('#cost').textContent = spentText(st);
     spent(st);
     const at = new Date(e.t * 1000).toLocaleTimeString(I18N.locale, { hour: '2-digit', minute: '2-digit' });
     st.since = 0; endLive(st);
-    addMsg(st, `✻ ${I18N.t(st.stopped ? 'Parado por você depois de' : e.is_error ? 'Parou com erro depois de' : 'Trabalhou por')} ${dur(e.duration_ms || 0)}, ${at}, ${money(turn)}`, 'result');
+    addMsg(st, `✻ ${I18N.t(st.stopped ? 'Parado por você depois de' : e.is_error ? 'Parou com erro depois de' : 'Trabalhou por')} ${dur(ms)}, ${at}${native ? '' : `, ${money(turn)}`}`, 'result');
     st.stopped = false;
+    const typed = st.booting && st.typed?.p === provOf(st.ch.id) ? st.typed : null;
+    dropTyped(st);
+    if (e.native && e.is_error) nativeFix(st, typed);
     if (tab !== 'studio' && isCur(st)) refresh();
     if (fresh(e) && st.ep) gateCheck(st, e);
   },
@@ -449,7 +627,7 @@ function attention(st, e) {
   const box = $('#toasts');
   box.querySelector(`[data-k="${CSS.escape(st.key)}"]`)?.remove();
   box.insertAdjacentHTML('beforeend', `<div class="toast" data-k="${esc(st.key)}"><span class="toast-dot" aria-hidden="true"></span>
-    <button class="toast-go" title="Abrir ${esc(st.ch.name)} · ${esc(epName(st))}">${esc(epName(st))}: o Claude espera você</button>
+    <button class="toast-go" title="Abrir ${esc(st.ch.name)} · ${esc(epName(st))}">${esc(I18N.t(epName(st)))}: ${esc(aiT('o Claude espera você', st.ch.id))}</button>
     <button class="toast-x ghost icon" aria-label="Fechar aviso"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
   const t = box.lastElementChild;
   setTimeout(() => t.remove(), 20000);
@@ -468,7 +646,7 @@ addEventListener('focus', seen);
 document.addEventListener('visibilitychange', seen);
 $('#toasts').onclick = e => {
   const t = e.target.closest('.toast');
-  if (!t || t.classList.contains('up')) return;  // uploads: extras.js
+  if (!t || t.matches('.up, .news')) return;  // uploads: extras.js; a new version: newVersion()
   t.remove();
   const st = S[t.dataset.k];
   if (!e.target.closest('.toast-go') || !st) return;
@@ -595,9 +773,9 @@ function closeTab(k) {
 // waiting for you (a request, or a step that needs your OK) > render % > working > nothing
 function tabState(st) {
   const s = st.ep && STAT[st.ch.id]?.[st.ep], b = busy(st);
-  if (b === 'wait') return ['wait', 'o Claude espera você'];
+  if (b === 'wait') return ['wait', aiT('o Claude espera você', st.ch.id)];
   if (s?.render) return ['render', renderText(s.render), pctOf(s.render)];
-  if (b === 'running') return ['running', 'o Claude está trabalhando'];
+  if (b === 'running') return ['running', aiT('o Claude está trabalhando', st.ch.id)];
   if (s && !s.delivered && Object.values(stepStates(s, st.ep, st.ch.id)).includes('wait')) return ['wait', 'espera o seu OK'];
   return [''];
 }
@@ -611,7 +789,7 @@ function renderTabs() {
   chatWho();
   if (tabDrag?.on) return;  // the order is being dragged: redraw on drop
   const had = box.contains(document.activeElement) && document.activeElement.closest('.tab')?.dataset.k, hc = isCh(cur) ? cur : lastCh;
-  box.hidden = !hc;
+  box.hidden = !hc || !(isCh(cur) || ks.some(k => !PINNED.test(k)));  // a global page with no episode open has no tab to show
   // the channel's own pages are the first three tabs, pinned: always there, no close, not draggable
   const pins = hc && isCh(cur) ? PINS.map(([kind, ep, l]) => {
     const k = ep && `${hc}:${ep}`, me = ep ? k === on : tab === 'episodes' && cur === hc, [c, word] = k && S[k] ? tabState(S[k]) : [''];
@@ -625,7 +803,7 @@ function renderTabs() {
         <span class="tab-av" aria-hidden="true"><svg viewBox="0 0 24 24">${TIC[kind]}</svg></span>
         <span class="tab-name"><span class="sr">${esc(st.ch.name)}: </span>${tabLabel(st)}${word ? `<span class="sr">, ${esc(word)}</span>` : ''}</span>
         <span class="tab-st" aria-hidden="true">${c === 'render' && pct !== null ? pct + '%' : ''}</span></button>
-      <button class="tab-x" tabindex="${me ? 0 : -1}" aria-label="Fechar a aba ${name}" title="Fechar a aba (Ctrl+W). O Claude continua; o episódio segue no menu ao lado do nome.">${XIC}</button></div>`;
+      <button class="tab-x" tabindex="${me ? 0 : -1}" aria-label="Fechar a aba ${name}" title="${esc(aiT('Fechar a aba (Ctrl+W). O Claude continua; o episódio segue no menu ao lado do nome.', st.ch.id))}">${XIC}</button></div>`;
   }).join(''));
   if (had && !box.contains(document.activeElement)) (box.querySelector(`.tab[data-k="${CSS.escape(had)}"] .tab-go`) || box.querySelector('.tab.on .tab-go'))?.focus();
   const a = box.querySelector('.tab.on');  // keep the active tab in view
@@ -709,7 +887,8 @@ addEventListener('keydown', e => {
 // the pages that are not a channel: [title, subtitle, the function that paints them]
 const VIEWS = { overview: ['Canais', 'Os números do YouTube de todos os canais conectados', 'ovAllPaint'], entregas: ['Produção', 'Todos os episódios de todos os canais, da ideia ao YouTube'],
   ideas: ['Ideias', 'Vídeos do nicho que fizeram muito mais views que a média, e a fila de temas de cada canal', 'ideasPaint'],
-  setup: ['Configuração', 'O que este PC precisa para fazer vídeos, com um botão para cada coisa que falta', 'setupPaint'] };
+  market: ['Marketplace', 'Estilos prontos para criar outros tipos de vídeo', 'marketPaint'],
+  setup: ['Configuração', 'O que este PC precisa para fazer vídeos', 'setupPaint'] };
 function show(id, t = 'episodes') {
   window.Simple?.hide();
   cur = id;
@@ -722,7 +901,7 @@ function show(id, t = 'episodes') {
   document.querySelectorAll('#work-lists .side-agents').forEach(u => u.hidden = u.dataset.ch !== id);
   if (!ch) {
     for (const st of Object.values(S)) st.msgs.hidden = true;
-    sideAll();
+    paintAi(); sideAll();
     $('#title').textContent = VIEWS[id][0]; $('#title').title = ''; $('#about').textContent = VIEWS[id][1];
     for (const v of ['#studio', '#episodes', '#editor', '#crumbs', '#new-ep']) $(v).hidden = true;
     $('.head-title').hidden = false;
@@ -732,14 +911,13 @@ function show(id, t = 'episodes') {
     if (id !== 'entregas') return window[VIEWS[id][2]]?.();
     $('#welcome').hidden = DATA.channels.length > 0;  // first run: no channel yet
     $('#entregas .view-head').hidden = !DATA.channels.length;
-    $('#ent-path').textContent = [DATA.root || 'shorts_studio', DATA.deliveries || 'deliveries', '<channel>', '<episode>'].join('\\');
     if (!$('#allentregas').innerHTML) $('#allentregas').innerHTML = '<p class="none loading">Carregando entregas…</p>';
     return refresh();
   }
   const c = DATA.channels.find(c => c.id === id);
   $('#title').textContent = c.name; $('#title').title = c.about; $('#about').textContent = c.about; $('#crumb-ch').textContent = c.name;
   for (const v in VIEWS) $('#' + v).hidden = true;
-  input.placeholder = c.kind === 'brand' ? 'Ex.: deixe a chamada mais curta e use a foto do café no começo' : `Ex.: vamos fazer um ${c.name} novo sobre…`;
+  input.placeholder = c.kind === 'brand' ? 'Ex.: deixe a chamada mais curta e use a foto do café no começo' : window.isGuided?.(c) ? 'Ex.: vamos fazer um vídeo novo sobre…' : `Ex.: vamos fazer um ${c.name} novo sobre…`;
   showConv();
   if (c.kind === 'brand') return Simple.show(c);  // a business brand: simple mode (simple.js)
   setTab(t);
@@ -750,7 +928,7 @@ function showConv() {
   sideAll();
   for (const s of Object.values(S)) s.msgs.hidden = s !== st;
   openEp(st); loadAssets(st);
-  $('#model').value = shortModel(st.nodes.get('claude').model) || 'opus';
+  sendNote(''); paintAi();
   $('#effort').value = st.effort || DATA.efforts?.[st.key] || 'high';
   $('#cost').textContent = spentText(st);
   input.value = st.draft;
@@ -766,6 +944,8 @@ function setTab(t) {
   $('#crumbs').hidden = home; $('.head-title').hidden = !home; $('#new-ep').hidden = !home; $('#new-ep').classList.toggle('primary', t === 'episodes'); $('.studio-nav').hidden = an;  // one orange per screen: + Novo episódio is secondary on Analytics and Análises
   $('#studio').hidden = t !== 'studio'; $('#episodes').hidden = t !== 'episodes'; $('#editor').hidden = t !== 'editor';
   if (t !== 'editor') Editor.hide();
+  window.paintPreview?.();  // gallery.js: the channel's example video, never the previous channel's while the state loads
+  window.paintGuided?.();  // guided.js: the first video of a Marketplace style
   if (t === 'episodes' && $('#eplist').dataset.ch !== cur) { $('#eplist').dataset.ch = ''; $('#eplist').innerHTML = '<p class="none loading">Carregando episódios…</p>'; }
   if (t === 'studio') { paint(); renderPage(true); }
   else if (t === 'editor') { $('#ed-back-l').textContent = STEPS.find(s => s.id === page)?.label || 'Visão geral'; Editor.show(cur, epOf(cur)); }
@@ -780,6 +960,7 @@ $('#go-entregas').onclick = () => show('entregas');
 $('#go-overview').onclick = () => show('overview');
 $('#go-ideas').onclick = () => show('ideas');
 $('#go-setup').onclick = () => show('setup');
+$('#go-market').onclick = () => show('market');
 $('#open-entregas').onclick = () => post('/api/open', {});
 $('#ent-filter').onclick = e => { const b = e.target.closest('[data-ent]'); if (b) { store.set('ss.ent.ch', b.dataset.ent); prodPaint(); paint(); } };
 $('#prod-q').oninput = () => prodPaint();
@@ -809,12 +990,17 @@ $('#allentregas').addEventListener('click', async e => {  // Postar from the lis
 const chatOff = (off, auto) => {
   document.body.classList.toggle('chat-off', off);
   $('#chat-toggle').setAttribute('aria-expanded', String(!off));
+  $('#simple [data-act=chat]')?.setAttribute('aria-pressed', String(!off));
   if (!auto) store.set('ss.chatOff', off);
   const st = cs();
   if (st && !off) { st.unread = false; setTally(st); }
   seen();
 };
-chatOff(store.get('ss.chatOff', false));
+chatOff(store.get('ss.chatOff', matchMedia('(max-width: 700px)').matches));
+$('#chat-close').onclick = () => {
+  chatOff(true);
+  ($('#simple [data-act=chat]') || $('#chat-toggle')).focus({preventScroll: true});
+};
 $('#chat-toggle').onclick = () => { chatOff(!document.body.classList.contains('chat-off')); if (!document.body.classList.contains('chat-off')) input.focus(); };
 // every popover opens beside the button that opened it; capture, so popovers drawn later (the "…" menus) are placed too
 let popBy = null;  // the button that opened a popover: two buttons can open the same one (Conversas in the chat and the breadcrumb)
@@ -902,8 +1088,10 @@ const epStat = () => STAT[cur]?.[epOf(cur)];
 // "Renderizando teste · 62% · ~8 min"; the part and frame count go in the tooltip
 const MODE = { test: 'teste', preview: 'prévia', final: 'final' };
 const pctOf = r => r.of && r.n ? Math.min(99, Math.round(r.n / r.of * 100)) : null;
-const renderText = r => [I18N.t('Renderizando ' + (MODE[r.mode] || r.mode)), pctOf(r) !== null ? pctOf(r) + '%' : I18N.t(r.part.toLowerCase()),
-  r.eta && (r.eta < 60 ? 'menos de 1 min' : `~${Math.round(r.eta / 60)} min`)].filter(Boolean).join(' · ');
+const etaText = seconds => seconds < 60 ? I18N.t('menos de 1 min') : `~${Math.round(seconds / 60)} min`;
+const renderText = r => [I18N.t('Renderizando ' + (MODE[r.mode] || r.mode)), pctOf(r) !== null ? pctOf(r) + '%'
+  : r.elapsed != null ? Math.floor(r.elapsed / 60) + ':' + String(r.elapsed % 60).padStart(2, '0') : I18N.t(r.part.toLowerCase()),
+  r.eta && etaText(r.eta)].filter(Boolean).join(' · ');
 const renderTip = r => `${r.part}${r.of && r.n ? `: quadro ${r.n} de ${r.of}` : ''}`;
 // time left from the frame rate seen between polls; none until two readings at least 30 s apart agree within 25%
 const RATE = {};  // "channel:slug" -> {sig, t0, n0, last, steps, prev}
@@ -1036,9 +1224,9 @@ function ovClaude(st) {
   const el = $('#ov-reply');
   if (!el) return;
   const [c] = claudeWord(st), p = Object.values(st.perms)[0], r = st.lastReply;
-  const head = c === 'wait' ? '<span class="tally wait">O Claude espera você</span>'
+  const head = c === 'wait' ? `<span class="tally wait">${esc(aiT('O Claude espera você', st.ch.id))}</span>`
     : c === 'running' ? `<span class="tally running">${esc(st.doing === 'Parando' ? 'Parando' : 'Trabalhando')}… <span class="rp-time"></span></span>`
-    : `<span class="tally${st.status === 'idle' ? ' idle' : ''}">Claude${r ? ` · ${rel(r.t)}` : ''}</span>`;
+    : `<span class="tally${st.status === 'idle' ? ' idle' : ''}">${esc(aiName(st.ch.id))}${r ? ` · ${rel(r.t)}` : ''}</span>`;
   const body = c === 'wait' ? (p.tool === 'AskUserQuestion' ? p.input?.questions?.[0]?.question || 'Tem uma pergunta para você.' : permSay(st, p))
     : c === 'running' ? '' : r ? plain(r.text) : 'Ainda sem resposta nesta conversa.';
   setHtml(el, `<div class="rp-head">${head}<button class="ghost small rp-open" data-chat>${c === 'wait' ? 'Responder' : 'Ver conversa'}</button></div>`
@@ -1076,6 +1264,7 @@ function suggPaint() {
 }
 $('#sugg').onclick = e => { const b = e.target.closest('[data-sugg]'); if (b) prefill(I18N.t(SUGG[$('#sugg').dataset.k][+b.dataset.sugg][1])); };
 async function approveStage(stage, btn) {
+  if (nativeBusy(cs())) return renderBar();
   if (btn) btn.disabled = true;
   await api('/api/approve', { slug: cs().ep, stage });
   await poll();
@@ -1112,6 +1301,8 @@ const empty = (t, act = '') => `<div class="pg-empty"><p>${t}</p>${act}</div>`;
 // approve: this step's gate waits for you. go: this step is done and the next one already has files.
 // say: this step is done and the next has not started; one short message asks Claude to start it (off while Claude is busy).
 // A step that is still being made has no forward action: skipping ahead would leave it half done.
+// an approval also sends a message, and a native account takes one at a time: why it has to wait, or ''
+const nativeBusy = st => isNative(provOf(st.ch.id)) && { running: 'O Claude está trabalhando…', wait: 'O Claude espera sua resposta no chat.' }[claudeWord(st)[0]] || '';
 function stepAction(st, F, SS, id) {
   const i = STEPS.findIndex(s => s.id === id), s = STEPS[i], n = STEPS[i + 1], p = STEPS[i - 1];
   if (!st.ep || !s) return null;
@@ -1127,7 +1318,7 @@ function stepAction(st, F, SS, id) {
     const b = claudeWord(st)[0];
     return { kind: 'approve', gate: 'final_ok', label: 'Aprovar final', why: b === 'running' ? 'O Claude está trabalhando…' : b === 'wait' ? 'O Claude espera sua resposta no chat.' : '' };
   }
-  if (SS[id] === 'wait') return { kind: 'approve', gate: s.gate, label: n ? `Aprovar e seguir para ${n.label}` : 'Aprovar' };
+  if (SS[id] === 'wait') return { kind: 'approve', gate: s.gate, why: nativeBusy(st), label: n ? `Aprovar e seguir para ${n.label}` : 'Aprovar' };
   if (SS[id] === 'done') return !n ? null : started(n) ? { kind: 'go', go: n.id, label: `Ir para ${n.label}` } : say(n);
   if (SS[id] === 'cur' && p && SS[p.id] === 'done' && !started(s)) return say(s);  // the same "Começar" as the step before
   return null;
@@ -1144,9 +1335,10 @@ const ARROW = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M
 function actHtml(a) {
   if (!a) return '';
   const attr = { approve: `data-approve="${a.gate}"`, go: `data-go="${a.go}"`, say: `data-say="${esc(a.text)}"`, ask: `data-ask="${a.ask}"` }[a.kind];
-  const cap = a.kind === 'say' ? `<span class="act-cap">${a.why ? esc(a.why) : `Envia ao Claude: “${esc(a.text)}”`}</span>`
-    : a.kind === 'approve' && (a.why || AFTER_OK[a.gate]) ? `<span class="act-cap">${esc(a.why || AFTER_OK[a.gate])}</span>` : '';
-  return `<button class="primary act" ${attr}${a.why ? ` disabled title="${esc(a.why)}"` : ''}>${esc(a.label)}${a.kind === 'go' || a.kind === 'say' ? ARROW : ''}</button>${cap}`;
+  const why = a.why && aiT(a.why);
+  const cap = a.kind === 'say' ? `<span class="act-cap">${esc(why || aiT('Envia ao Claude: “{}”').replace('{}', () => a.text))}</span>`
+    : a.kind === 'approve' && (why || AFTER_OK[a.gate]) ? `<span class="act-cap">${esc(why || aiT(AFTER_OK[a.gate]))}</span>` : '';
+  return `<button class="primary act" ${attr}${why ? ` disabled title="${esc(why)}"` : ''}>${esc(aiT(a.label))}${a.kind === 'go' || a.kind === 'say' ? ARROW : ''}</button>${cap}`;
 }
 const setHtml = (el, h) => { if (el && el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };  // keeps focus when nothing changed
 // redrawn on every status change, apart from the page, so a playing video is never cut
@@ -1169,7 +1361,7 @@ function renderBar() {
     : 'Esta etapa ainda não terminou. Fale com o Claude no chat.';
   const back = i > 0 ? btn('ghost back', `data-go="${STEPS[i - 1].id}"`, `<span aria-hidden="true">←</span> ${STEPS[i - 1].label}`)
     : btn('ghost back', 'data-go="ov"', '<span aria-hidden="true">←</span> Visão geral');
-  setHtml(bar, `<div class="pbar-in">${back}<div class="pbar-act">${a ? actHtml(a) : `<span class="act-note">${esc(note)}</span>`}</div></div>`);
+  setHtml(bar, `<div class="pbar-in">${back}<div class="pbar-act">${a ? actHtml(a) : `<span class="act-note">${esc(aiT(note))}</span>`}</div></div>`);
 }
 const copyBox = (h, t) => `<div class="infobox"><h3>${h}</h3><div class="info-txt">${esc(t)}<button class="ghost small copy">${I18N.t('Copiar')}</button></div></div>`;
 const vcard = (f, title) => `<div class="vcard"><div class="vcard-h"><strong>${esc(title)}</strong><span>${hm(f.at)}</span></div>${vid(f)}</div>`;
@@ -1264,7 +1456,7 @@ function renderPage(force) {
   if (!st || tab !== 'studio') return;
   if (scr.key !== st.key) Object.assign(scr, { key: st.key, file: null, editing: false, msg: '' });
   const es = epStat();
-  const sig = JSON.stringify([page, st.key, es && [es.done, es.next, es.render, es.yt, es.gates], chMode(st.ch.id), st.assetSig, scr.file, scr.editing, scr.msg]);
+  const sig = JSON.stringify([page, st.key, aiName(st.ch.id), es && [es.done, es.next, es.render, es.yt, es.gates], chMode(st.ch.id), st.assetSig, scr.file, scr.editing, scr.msg]);
   if (!force && sig === pg.dataset.sig) return;
   // a status poll must not cut a playing video or an edit in progress
   if (!force && ((scr.editing && page === 'script') || [...pg.querySelectorAll('video, audio')].some(m => !m.paused) || document.activeElement?.matches('#page [data-why-text]'))) return;
@@ -1281,8 +1473,8 @@ function renderPage(force) {
 function ovHtml(st, es, F, SS, info) {
   if (anEp(st.ep)) return window.anHtml?.(st) || '';
   if (!st.ep) return `<div class="ov-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/></svg>
-    <h2>Episódio novo</h2><p>Converse com o Claude no chat: ele propõe ideias, você escolhe uma e as etapas aparecem aqui.</p>
-    ${btn('primary', 'data-ask="idea"', 'Pedir ideias ao Claude')}</div>`;
+    <h2>Episódio novo</h2><p>${esc(aiT('Converse com o Claude no chat: ele propõe ideias, você escolhe uma e as etapas aparecem aqui.'))}</p>
+    ${btn('primary', 'data-ask="idea"', esc(aiT('Pedir ideias ao Claude')))}</div>`;
   const v = F.main[0], cur = STEPS.find(s => SS[s.id] === 'cur' || SS[s.id] === 'wait'), i = STEPS.indexOf(cur);
   let now, more = '', proof = '';
   if (es?.render) now = renderText(es.render);
@@ -1313,7 +1505,7 @@ function ovHtml(st, es, F, SS, info) {
         <p class="vcap" title="${esc(tip(v))}"><span>${vname}</span><span>${rel(v.at)}</span></p>` : '<div class="ph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>O vídeo aparece aqui depois do Teste.</span></div>'}</div>
       <div class="ov-main">
         <div class="ov-title"><div class="ov-more">${moreMenu('o-' + st.key, mItem('data-open="folder"', 'Abrir pasta') + '<hr>' + mItem('data-del-ep', 'Excluir episódio', 'danger'))}</div><p class="eyebrow" title="${esc(where)}">${esc(st.ch.name)}</p><h2>${esc(info?.title || st.ep.replace(/_/g, ' '))}</h2></div>
-        <div class="now${cur && SS[cur.id] === 'wait' ? ' wait' : ''}${r ? ' live' : ''}"><span class="now-label">Agora${cur && SS[cur.id] === 'wait' ? ' <span class="pg-state wait">Espera você</span>' : ''}</span><p class="now-text">${esc(now)}</p>${proof}${bar}
+        <div class="now${cur && SS[cur.id] === 'wait' ? ' wait' : ''}${r ? ' live' : ''}"><span class="now-label">Agora${cur && SS[cur.id] === 'wait' ? ' <span class="pg-state wait">Espera você</span>' : ''}</span><p class="now-text">${esc(aiT(now))}</p>${proof}${bar}
           <div class="acts"><div id="ov-act" class="act-wrap"></div>${more}</div>
           <div id="ov-reply" class="ov-reply"></div></div>
         <section><h3>Etapas</h3><ol class="sum" aria-label="Etapas">${rows}</ol></section>
@@ -1330,16 +1522,16 @@ function stepHtml(st, es, F, SS, info) {
   const n = STEPS.indexOf(s) + 1, c = STEPS.find(x => SS[x.id] === 'cur' || SS[x.id] === 'wait');
   const sum = s.id === 'idea' ? null : stepSum(s.id, es, F, info);  // the Ideia page shows the title itself
   const by = state === 'done' && gateBy(es, s.gate), mine = s.gate && es?.next === s.gate && !youApprove(st.ch.id, s.gate);
-  const word = by ? (by === 'claude' ? 'Aprovado pelo Claude' : 'Aprovado por você') : mine ? 'O Claude aprova' : STATE_WORD[state];
-  const head = (acts = '') => `<header class="pg-head"><div><p class="eyebrow">Etapa ${n} de ${STEPS.length}${sum && !sum.faint ? ` · <span${sum.title ? ` title="${esc(sum.title)}"` : ''}>${sumHtml(sum)}</span>` : ''}</p><h2>${s.label} <span class="pg-state ${mine ? 'cur' : state}">${word}</span></h2><p>${s.desc}</p>${state !== 'done' && chMode(st.ch.id) === 'review' ? `<p class="pg-you">${s.you}</p>` : ''}</div><div class="pg-acts">${acts}</div></header>${flowHtml(st, s, es)}`;
+  const word = by ? (by === 'claude' ? 'Aprovado pelo Claude' : 'Aprovado por você') : mine ? esc(aiT('O Claude aprova')) : STATE_WORD[state];
+  const head = (acts = '') => `<header class="pg-head"><div><p class="eyebrow">Etapa ${n} de ${STEPS.length}${sum && !sum.faint ? ` · <span${sum.title ? ` title="${esc(sum.title)}"` : ''}>${sumHtml(sum)}</span>` : ''}</p><h2>${s.label} <span class="pg-state ${mine ? 'cur' : state}">${word}</span></h2><p>${s.desc}</p>${state !== 'done' && chMode(st.ch.id) === 'review' ? `<p class="pg-you">${esc(aiT(s.you))}</p>` : ''}</div><div class="pg-acts">${acts}</div></header>${flowHtml(st, s, es)}`;
   // an empty later step points back to where the episode is now
   const toCur = state === 'todo' && c ? btn('', `data-go="${c.id}"`, `Ver a etapa atual: ${c.label}`) : '';
-  if (s.id === 'idea') return `<div class="pg">${head(btn(st.ep ? '' : 'primary', 'data-ask="idea"', 'Pedir ideias ao Claude'))}
-    ${info ? copyBox('Título', info.title) + copyBox('Descrição', info.desc || 'Sem descrição ainda.') : empty('Ainda sem título nem descrição. Peça ideias ao Claude: ele propõe algumas e você escolhe no chat.')}</div>`;
-  if (!st.ep) return `<div class="pg">${head()}${empty('Esta etapa abre quando o Claude criar a pasta do episódio.', btn('', 'data-go="idea"', 'Começar pela Ideia'))}</div>`;
+  if (s.id === 'idea') return `<div class="pg">${head(btn(st.ep ? '' : 'primary', 'data-ask="idea"', esc(aiT('Pedir ideias ao Claude'))))}
+    ${info ? copyBox('Título', info.title) + copyBox('Descrição', info.desc || 'Sem descrição ainda.') : empty(esc(aiT('Ainda sem título nem descrição. Peça ideias ao Claude: ele propõe algumas e você escolhe no chat.')))}</div>`;
+  if (!st.ep) return `<div class="pg">${head()}${empty(esc(aiT('Esta etapa abre quando o Claude criar a pasta do episódio.')),btn('', 'data-go="idea"', 'Começar pela Ideia'))}</div>`;
   if (s.id === 'script') {
     const f = F.script.find(x => x.name === scr.file) || F.script[0];
-    if (!f) return `<div class="pg">${head()}${empty('Ainda sem roteiro. O Claude escreve depois que você escolhe a ideia.', btn('', 'data-ask="script"', 'Pedir o roteiro ao Claude'))}</div>`;
+    if (!f) return `<div class="pg">${head()}${empty(esc(aiT('Ainda sem roteiro. O Claude escreve depois que você escolhe a ideia.')), btn('', 'data-ask="script"', esc(aiT('Pedir o roteiro ao Claude'))))}</div>`;
     scr.file = f.name;
     const can = editable(st, f), nx = nextName(f, F.script);
     const later = [['Voz', F.step.voice], ['Teste', F.step.test], ['Final', F.finals]].filter(([, x]) => x.length).map(([n]) => n);
@@ -1364,7 +1556,7 @@ function stepHtml(st, es, F, SS, info) {
   if (s.id === 'test') {
     const vids = F.tests.length ? `<section><h3>Vídeos de teste</h3><div class="vgrid">${F.tests.map((f, i) => vcard(f, `Teste ${F.tests.length - i}`)).join('')}</div></section>` : '';
     const stills = F.stills.length ? `<section id="stills">${stillsHtml(st, F.stills)}</section>` : '';
-    return `<div class="pg">${head(F.tests[0] ? btn('', `data-editor="${esc(F.tests[0].path)}" title="Assista o teste mais novo e deixe notas para o Claude"`, 'Revisar') : '')}${vids + stills || empty('Ainda sem teste. Depois da voz, o Claude solta quadros para conferir o enquadramento e renderiza um teste em 30%.', toCur)}</div>`;
+    return `<div class="pg">${head(F.tests[0] ? btn('', `data-editor="${esc(F.tests[0].path)}" title="Assista o teste mais novo e deixe notas"`, 'Revisar') : '')}${vids + stills || empty(esc(aiT(starterStages(st.ch) ? 'Ainda sem teste. Depois da voz, sai uma prévia em 540×960 com legendas e zona segura.' : 'Ainda sem teste. Depois da voz, o Claude solta quadros para conferir o enquadramento e renderiza um teste em 30%.')), toCur)}</div>`;
   }
   if (s.id === 'post') return `<div class="pg">${head()}${es?.delivered || es?.yt ? '<section id="ov-yt" class="ov-yt"></section>' : empty('O vídeo é postado depois da entrega do final.', toCur)}
     ${info ? copyBox('Título', info.title) + copyBox('Descrição', info.desc || 'Sem descrição ainda.') : ''}</div>`;
@@ -1372,12 +1564,20 @@ function stepHtml(st, es, F, SS, info) {
   const vids = F.finals.length ? `<section><h3>Vídeos finais</h3><div class="vgrid">${F.step.final.map(f => vcard(f, VARIANT.test(f.name) ? 'Sem narração' : 'Final')).join('')}</div></section>` : '';
   return `<div class="pg">${head(acts)}${vids || empty('Ainda sem vídeo final. Ele é renderizado depois que o teste é aprovado.', toCur)}</div>`;
 }
+// the example channel renders its own way: its stage texts differ from the 30% test of the other channels
+const isStarter = ch => ch.id === 'starter' && ch.name === 'Starter 3D';
+const starterStages = ch => isStarter(ch) || LOOK_SKILL.test(ch.skill);  // the gallery engines run on the Starter's make.py
+const STARTER_STAGE = {
+  test: { label: 'Teste 540×960', desc: 'Prévia com voz, legendas e marcação da zona segura.' },
+  deliver: { desc: 'Vídeo final, título e descrição na pasta entrega do episódio.' },
+};
 // a step page's stages: done, now (with who approves a gate) and to come, then the next step
 function flowHtml(st, s, es) {
+  const own = starterStages(st.ch) ? STARTER_STAGE : {};
   const rows = s.stages.map(id => {
-    const g = stageOf(id), k = es?.done.includes(id) ? 'done' : es?.next === id ? 'cur' : 'todo', by = k === 'done' && gateBy(es, id);
-    const who = g?.gate && (by ? (by === 'claude' ? 'Aprovado pelo Claude' : 'Aprovado por você') : k === 'cur' ? (youApprove(st.ch.id, id) ? 'Esperando você' : 'O Claude aprova') : '');
-    return g ? `<li class="${k}"><span class="sdot" aria-hidden="true"></span><span class="fl-t"><strong>${esc(g.label)}</strong>${who ? ` <em>${who}</em>` : ''}<span>${esc(g.desc)}</span></span></li>` : '';
+    const g0 = stageOf(id), g = g0 && { ...g0, ...own[id] }, k = es?.done.includes(id) ? 'done' : es?.next === id ? 'cur' : 'todo', by = k === 'done' && gateBy(es, id);
+    const who = g?.gate && (by ? (by === 'claude' ? 'Aprovado pelo Claude' : 'Aprovado por você') : k === 'cur' ? (youApprove(st.ch.id, id) ? 'Esperando você' : esc(aiT('O Claude aprova'))) : '');
+    return g ? `<li class="${k}"><span class="sdot" aria-hidden="true"></span><span class="fl-t"><strong>${esc(g.label)}</strong>${who ? ` <em>${who}</em>` : ''}<span>${esc(aiT(g.desc))}</span></span></li>` : '';
   }).join('');
   const n = STEPS[STEPS.indexOf(s) + 1];
   return rows || n ? `<section class="flow">${rows ? `<ol>${rows}</ol>` : ''}${n ? `<p class="flow-next"><span>Depois:</span> <strong>${n.label}</strong> <span>${n.desc}</span></p>` : ''}</section>` : '';
@@ -1391,7 +1591,7 @@ function stillsHtml(st, files) {
     <div class="sgrid">${files.map(f => `<div class="still${Stills.cls(f, R[f.name])}" data-name="${esc(f.name)}">
       <button class="still-t" data-editor="${esc(f.path)}" aria-label="Abrir ${esc(f.name)} no Revisar" title="${esc(f.name)}: abrir no Revisar"><img src="${thumb(f)}" alt="" loading="lazy">${Stills.badge(f, R[f.name])}</button>
       ${Stills.controls(f, R[f.name])}</div>`).join('')}</div>
-    <div class="st-send">${btn('primary', `id="st-send"${n.unsent ? '' : ' disabled'} title="Uma mensagem na conversa deste episódio: o que refazer e o que está aprovado"`, `Mandar avaliação ao Claude (${n.unsent})`)}<span class="st-msg" role="status">${esc(stillMsg)}</span></div>`;
+    <div class="st-send">${btn('primary', `id="st-send"${n.unsent ? '' : ' disabled'} title="Uma mensagem na conversa deste episódio: o que refazer e o que está aprovado"`, esc(aiT(`Mandar avaliação ao Claude (${n.unsent})`)))}<span class="st-msg" role="status">${esc(stillMsg)}</span></div>`;
 }
 let stillMsg = '';
 function paintStills() {
@@ -1466,7 +1666,7 @@ async function pageClick(e) {
     try { r = await api('/api/script_save', { base: f.path, text }); j = await r.json(); } catch {}
     if (!r?.ok) { save.disabled = false; $('.scr-warn').insertAdjacentHTML('beforeend', `<br><strong class="err">Não salvou: ${esc(j.error || 'sem resposta do app')}.</strong>`); return; }
     const name = j.file.split(/[\\/]/).pop();
-    Object.assign(scr, { editing: false, file: name, msg: `Salvo como ${name}. O Claude foi avisado no chat.` });
+    Object.assign(scr, { editing: false, file: name, msg: aiT(`Salvo como ${name}. O Claude foi avisado no chat.`) });
     if (document.body.classList.contains('chat-off')) chatOff(false);
     await loadAssets(st); renderPage(true);
   }
@@ -1474,24 +1674,40 @@ async function pageClick(e) {
 $('#page').addEventListener('click', pageClick);
 $('#pbar').addEventListener('click', pageClick);
 
-async function refresh() {
-  DATA = await (await fetch('/api/state')).json();
+async function readStudioState() {
+  // A busy local server can drop a connection at startup. Only retry the read.
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch('/api/state', {signal: AbortSignal.timeout?.(30000)});
+      if (!r.ok) throw new Error(String(r.status));
+      return await r.json();
+    } catch (error) {
+      if (i >= 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 300 * (i + 1)));
+    }
+  }
+}
+async function refresh(initial) {
+  DATA = initial?.channels ? initial : await readStudioState();
+  window.dispatchEvent(new Event('studio-state'));  // gallery.js: the channel's example video
   for (const c of DATA.channels) STAT[c.id] = Object.fromEntries(c.episodes.map(e => [e.slug, e.status]));
   track();
   const ch = DATA.channels.find(c => c.id === cur);
   const fresh = ch && (store.get('ss.ep.' + ch.id) === '' || DATA.fresh?.includes(ch.id)) ? `<article class="ep erow fresh"><div class="poster"></div>
-    <div class="erow-t"><h3>Episódio novo</h3><p class="st">Em conversa com o Claude. Ganha nome e etapas quando ele criar a pasta do episódio.</p></div><span></span>
+    <div class="erow-t"><h3>Episódio novo</h3><p class="st">${esc(aiT('Em conversa com o Claude. Ganha nome e etapas quando ele criar a pasta do episódio.', ch.id))}</p></div><span></span>
     <div class="acts"><button class="to-studio small">Abrir</button><button class="ghost small fresh-del">Excluir</button></div></article>` : '';
   const wait = !!ch?.study && ch.study.state !== 'ready';  // a new channel before its skill: the style card, no episodes yet
   if (ch) {
     $('#new-ep').disabled = wait;
-    $('#new-ep').title = wait ? 'Disponível depois que você aprovar o estilo e o Claude escrever a skill do canal' : 'Começa uma conversa nova para um episódio novo neste canal';
+    newEpTitle();
   }
   renderStudy(ch);
   if (ch && tab === 'episodes' && !dragged) {
     const posted = ch.episodes.filter(e => e.posted);
-    $('#eplist').dataset.ch = ch.id; $('#eplist').innerHTML = fresh + ch.episodes.filter(e => !e.posted).map(e => epCard(ch, e, true)).join('')
-      || (wait ? '' : '<div class="empty-state none"><h3>Nenhum episódio ainda</h3><p>Crie o primeiro. O Claude começa pela ideia e espera o seu OK em cada etapa.</p><button class="primary" data-new-ep>Criar episódio</button></div>');
+    const home = isStarter(ch) ? starterHtml : hasSample(ch) ? lookHtml : null;
+    const first = home && !ch.study && !ch.episodes.length && !DATA.fresh?.includes(ch.id);  // stays under an unsent "Episódio novo"
+    $('#eplist').dataset.ch = ch.id; $('#eplist').innerHTML = fresh + (first ? home() : '') + ch.episodes.filter(e => !e.posted).map(e => epCard(ch, e, true)).join('')
+      || (wait ? '' : `<div class="empty-state none"><h3>Nenhum episódio ainda</h3><p>${esc(aiT('Crie o primeiro. O Claude começa pela ideia e espera o seu OK em cada etapa.', ch.id))}</p><button class="primary" data-new-ep>Criar episódio</button></div>`);
     $('#postados').hidden = !posted.length;
     $('#eplist-posted').innerHTML = posted.map(e => epCard(ch, e, true)).join('');
     $('#postados summary span').textContent = posted.length;
@@ -1507,6 +1723,9 @@ async function refresh() {
 }
 // ---------- Produção: every episode of every channel, by where it is: in production, ready to post, on YouTube ----------
 const SEGS = [['make', 'Em produção'], ['ready', 'Prontos para postar'], ['yt', 'No YouTube']];
+// the way out of an empty page: the last channel used
+const openChannel = () => DATA.channels.length ? `<button class="primary" data-open-last>${I18N.t('Abrir canal')}</button>` : '';
+document.addEventListener('click', e => { if (e.target.closest('[data-open-last]')) show(isCh(lastCh) ? lastCh : DATA.channels[0].id); });
 const PEMPTY = { make: 'Nada em produção. Abra um canal e clique em + Novo episódio.', ready: 'Nenhum vídeo pronto esperando a postagem.', yt: 'Nenhum vídeo no YouTube ainda.' };
 const segOf = (c, e) => { const s = STAT[c.id]?.[e.slug]; return s?.yt?.id || e.posted ? 'yt' : s?.delivered || e.files.some(f => f.name.endsWith('.mp4')) ? 'ready' : 'make'; };
 const whenTxt = d => d.toLocaleString(I18N.locale, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -1556,7 +1775,7 @@ function prodPaint() {
   const rows = [...inSeg.filter(x => (!on || x.c.id === on) && hit(x)), ...(showHid ? hidden : [])].map(x => [rank(x) + (x.hid ? 1e13 : 0), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => prodRow(x, seg));
   const more = hidden.length ? `<button class="ghost small prod-hid" data-showhid>${I18N.t(showHid ? 'Esconder ocultos' : `Mostrar ocultos (${hidden.length})`)}</button>` : '';
   $('#entregas .view-head').hidden = !DATA.channels.length || seg !== 'ready';
-  setHtml($('#allentregas'), (rows.length ? `<div class="plist">${rows.join('')}</div>` : `<p class="none">${I18N.t(PEMPTY[seg])}</p>`) + more);
+  setHtml($('#allentregas'), (rows.length ? `<div class="plist">${rows.join('')}</div>` : `<div class="ov-empty"><p>${I18N.t(PEMPTY[seg])}</p>${openChannel()}</div>`) + more);
   if (seg === 'yt') new Set(inSeg.map(x => x.c.id)).forEach(id => ytStats(id));
   watchPosters();
 }
@@ -1573,7 +1792,7 @@ function renderStudy(ch) {
   const [c, word, help] = STUDY[s.state] || STUDY.studying;
   setHtml(box, `<details class="study"${s.state === 'ready' ? '' : ' open'}>
     <summary><span class="eyebrow">Estilo</span><strong>${esc(ch.name)}</strong><span class="pg-state ${c}">${word}</span><span class="study-tg"><span>Ver estilo</span><span>Ocultar</span></span></summary>
-    <p class="study-help">${help}</p>
+    <p class="study-help">${esc(aiT(help, ch.id))}</p>
     ${s.frames.length ? `<div class="study-frames">${s.frames.map(f => `<a href="${esc(f.url)}" target="_blank" title="${esc(f.name)}"><img src="${esc(thumb(f))}" alt="${esc(f.name)}" loading="lazy"></a>`).join('')}</div>` : ''}
     ${s.md.trim() ? `<div class="study-doc">${mdDoc(s.md)}</div>` : ''}
     <div class="study-acts"><button class="ghost" data-study="del">Excluir estilo</button><button class="ghost" data-study="chat">Ver conversa</button>${s.state === 'waiting' ? '<button class="primary" data-study="ok">Aprovar estilo</button>' : ''}</div>
@@ -1590,10 +1809,10 @@ $('#study').addEventListener('click', e => {
 });
 // "Excluir estilo": the channel leaves the app; its folder and skill go to the Recycle Bin (app.delete_channel)
 async function delChannel(ch) {  // also "Excluir marca" (simple.js)
-  if (!confirm(I18N.t(ch.kind === 'brand' ? `Excluir a marca ${ch.name}? A pasta da marca, o kit e os vídeos vão para a Lixeira.`
-    : `Excluir o canal ${ch.name}? A pasta do canal, os episódios e a skill vão para a Lixeira.`))) return;
+  if (!await ask(I18N.t(ch.kind === 'brand' ? `Excluir a marca ${ch.name}? A pasta da marca, o kit e os vídeos vão para a Lixeira.`
+    : `Excluir o canal ${ch.name}? A pasta do canal, os episódios e a skill vão para a Lixeira.`), { yes: I18N.t('Excluir'), danger: true })) return;
   const r = await post('/api/channel_delete', { ch: ch.id }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
-  if (!r?.ok) return alert(I18N.t(j.error || 'Sem resposta do app.'));
+  if (!r?.ok) return tell(I18N.t(j.error || 'Sem resposta do app.'));
   for (const k of [...OPEN]) if (k.startsWith(ch.id + ':')) closeTab(k);
   document.querySelectorAll(`#chlist li[data-id="${CSS.escape(ch.id)}"], #work-lists .side-agents[data-ch="${CSS.escape(ch.id)}"]`).forEach(x => x.remove());
   await refresh();
@@ -1601,7 +1820,7 @@ async function delChannel(ch) {  // also "Excluir marca" (simple.js)
 }
 // "Excluir" on the "Episódio novo" card: drops the new episode's conversation (as "Nova conversa" does)
 async function delFresh(ch) {
-  if (!confirm(I18N.t('Excluir o episódio novo? A conversa dele com o Claude é descartada.'))) return;
+  if (!await ask(aiT('Excluir o episódio novo? A conversa dele com o Claude é descartada.', ch), { yes: I18N.t('Excluir'), danger: true })) return;
   await post('/api/reset', { ch, ep: 'new' }).catch(() => null);
   store.set('ss.ep.' + ch, null);
   if (OPEN.has(ch + ':new')) closeTab(ch + ':new');
@@ -1610,40 +1829,110 @@ async function delFresh(ch) {
 // "Excluir" an episode: its folders go to the Recycle Bin (app.delete_episode), its tab closes; a video on YouTube stays there
 async function delEp(ch, slug) {
   const name = slug.replace(/_/g, ' '), onYt = STAT[ch]?.[slug]?.yt?.id;
-  if (!confirm(I18N.t(`Excluir o episódio ${name}? As pastas dele vão para a Lixeira do Windows, dá para restaurar de lá.`) + (onYt ? '\n\n' + I18N.t('O vídeo no YouTube continua lá.') : ''))) return;
+  if (!await ask(I18N.t(`Excluir o episódio ${name}? As pastas dele vão para a Lixeira do Windows, dá para restaurar de lá.`) + (onYt ? '\n\n' + I18N.t('O vídeo no YouTube continua lá.') : ''), { yes: I18N.t('Excluir'), danger: true })) return;
   const r = await post('/api/episode_delete', { ch, slug }).then(x => x.json()).catch(() => ({ error: 'O app não respondeu.' }));
-  if (r.error) return alert(I18N.t(r.error));
+  if (r.error) return tell(I18N.t(r.error));
   for (const k of ['ss.ep.' + ch, 'ss.lastep.' + ch]) if (store.get(k) === slug) store.set(k, '');
   if (OPEN.has(`${ch}:${slug}`)) closeTab(`${ch}:${slug}`);
   refresh();
 }
 // "+ Novo canal": name plus references and/or a prompt; the app makes the folder and starts the style conversation
-$('#new-ch').onclick = () => { $('#newch-form').reset(); $('#newch .nf-err').textContent = ''; $('#newch').showModal(); };
+$('#new-ch').onclick = () => {
+  $('#newch-form').reset();
+  $('#newch .nf-err').textContent = '';
+  $('#sty').open = false;
+  styPaint();
+  $('#newch').showModal();
+  $('#newch').scrollTop = 0;
+};
 $('#newch-close').onclick = $('#newch-cancel').onclick = () => $('#newch').close();
 $('#newch-import').onclick = () => { $('#newch-file').value = ''; $('#newch-file').click(); };
 $('#newch-file').onchange = () => $('#newch-file').files[0] && installPack($('#newch-file').files[0]);
-$('#newch-example').onclick = () => installPack(null, 'example=1');
+$('#newch-example').onclick = () => {
+  const starter = DATA.channels.find(c => c.id === 'starter' && c.name === 'Starter 3D');
+  if (starter) { $('#newch').close(); show(starter.id); }
+  else installPack(null, 'example=1');
+};
 $('#wel-new').onclick = () => $('#new-ch').click();
 $('#new-brand').onclick = $('#wel-brand').onclick = () => Simple.newBrand();
+$('#wel-market').onclick = () => show('market');
+$('#wel-install').onclick = () => { $('#new-ch').click(); $('#newch-import').click(); };  // in the dialog too: it shows the check and any error
 $('#wel-example').onclick = () => { $('#new-ch').click(); installPack(null, 'example=1'); };  // in the dialog, so an error shows there
-// a pack file the user picked, or (example=1) the example channel that ships with the app
+// a pack file the user picked, (example=1) the example channel that ships with the app, or (look=<id>) a gallery engine
 async function installPack(file, q = '') {
-  const err = $('#newch .nf-err'), btns = ['#newch-import', '#newch-example'].map(s => $(s));
-  const send = async ow => { try { const r = await fetch('/api/engine_import?' + [q, ow && 'overwrite=1'].filter(Boolean).join('&'), { method: 'POST', body: file }); return [r, await r.json()]; } catch { return [null, {}]; } };
-  err.textContent = I18N.t('Importando…'); btns.forEach(b => b.disabled = true);
-  let [r, j] = await send(false);
-  if (j.error?.exists && confirm(I18N.t(`A engine "${j.error.exists}" já está instalada. Substituir pelos arquivos do pacote? Os episódios ficam.`))) [r, j] = await send(true);
+  const err = $('#newch .nf-err'), btns = ['#newch-import', '#newch-example', '#look-install'].map(s => $(s));
+  const provider = q.startsWith('look=') && styEl().provider.value, had = DATA.channels.map(c => c.id);
+  const signed = !!file && /\.ssengine$/i.test(file.name), MAX_MB = 256;  // engine_pack.MAX_PACK
+  const send = async (...args) => { try { const r = await fetch('/api/engine_import?' + [q, signed && 'signed=1', ...args].filter(Boolean).join('&'), { method: 'POST', body: file }); return [r, await r.json()]; } catch { return [null, {}]; } };
+  const stop = msg => { btns.forEach(b => b.disabled = false); err.textContent = msg && I18N.t(msg); if (msg) err.scrollIntoView({ block: 'nearest' }); };  // the form is taller than most windows
+  if (file && !file.size) return stop('Arquivo vazio.');
+  if (file && file.size > MAX_MB * 1048576) return stop(`Arquivo grande demais (máximo ${MAX_MB} MB).`);
+  btns.forEach(b => b.disabled = true);
+  let digest = '';
+  if (file) {  // a file from outside runs code on this PC: check it, show what it is, and install only after a yes
+    err.textContent = I18N.t('Conferindo o pacote…');
+    const [pr, p] = await send('preview=1');
+    if (!pr) return stop('Sem resposta do app.');
+    if (!pr.ok || typeof p.name !== 'string' || !/^[0-9a-f]{64}$/i.test(p.digest) || (signed && p.verified !== true))
+      return stop(typeof p.error === 'string' ? p.error : 'Não consegui conferir o pacote. Nada foi instalado.');
+    const plain = (s, n) => String(s ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, n);  // no line breaks or hidden characters posing as the app's own text
+    const say = [I18N.t('Instalar este estilo?'), '',
+      `${I18N.t('Nome')}: ${plain(p.name, 40)}`,
+      `${I18N.t('Versão')}: ${plain(p.version, 20) || '—'}`,
+      `${I18N.t('Origem')}: ${I18N.t(p.verified === true ? 'Assinatura verificada pelo Video Studio' : 'Pacote sem assinatura')}`, '',
+      I18N.t('Um estilo executa código neste PC. Instale só se você confia em quem fez o arquivo.')];
+    if (!await ask(say.join('\n'), { yes: I18N.t('Instalar'), danger: p.verified !== true, careful: true })) return stop('');  // a stray Enter must not install a file someone sent
+    digest = 'digest=' + p.digest;
+  }
+  err.textContent = I18N.t('Importando…');
+  let [r, j] = await send(digest);
+  if (j.error?.exists && await ask(I18N.t(j.error.older ? `A engine "${j.error.exists}" já está instalada em uma versão mais nova. Voltar para a versão anterior? Os episódios ficam.`
+    : `A engine "${j.error.exists}" já está instalada. Substituir pelos arquivos do pacote? Os episódios ficam.`), { yes: I18N.t('Substituir') })) [r, j] = await send(digest, 'overwrite=1');
   btns.forEach(b => b.disabled = false);
-  if (!r?.ok) { err.textContent = j.error?.exists ? '' : j.error || I18N.t('Sem resposta do app.'); return; }
+  if (!r?.ok) return stop(j.error?.exists ? '' : j.error || 'Sem resposta do app.');
   $('#newch').close();
+  if (provider && !had.includes(j.id)) {  // a new gallery channel starts on the AI picked in the dialog; a reinstall keeps its own
+    const p = await post('/api/provider', { ch: j.id, provider }).then(async x => x.ok ? {} : { error: (await x.json()).error }).catch(() => ({ error: 'Sem resposta do app.' }));
+    if (p.error) tell(I18N.t('O canal foi instalado, mas a IA escolhida não foi salva. Escolha de novo em IA e contas.') + '\n\n' + I18N.t(p.error));
+    else window.dispatchEvent(new CustomEvent('studio-new-provider', { detail: { ch: j.id, provider } }));  // before the first paint of its chat
+  }
   await refresh();
   const ch = DATA.channels.find(c => c.id === j.id);
   if (ch && !$(`.side-item[data-ch="${ch.id}"]`)) railItem(ch);
-  if (j.missing.length) return show('setup');  // what is missing, each with its button or its key box
+  const guided = window.isGuided?.(ch) && !ch.episodes.length;
+  if (j.missing.length && !guided) return show('setup');
+  if (guided) {
+    window.setupCheck?.(false, true);  // the new channel now has its own dependencies
+    if (!had.includes(j.id)) chatOff(true, true);  // first look at the form, without changing the saved chat preference
+  }
   if (ch) show(ch.id);
 };
-// "Meu estilo": the look picked by clicking, drawn live in a 9:16 frame with the example engine's numbers. Open on submit,
-// it goes as text at the end of the prompt (channels.new_channel writes it into _style/brief.md); closed, it sends nothing.
+// a .ssengine opened from the Explorer: the server holds the file until the page takes it (support.py)
+async function takeOpenedPack() {
+  const r = await fetch('/api/opened_pack').catch(() => null), { name } = r?.ok ? await r.json() : {};
+  if (!name || document.documentElement.classList.contains('remote')) return;
+  const busy = document.querySelector('dialog[open]');
+  if (busy) return busy.addEventListener('close', takeOpenedPack, { once: true });
+  const bytes = await fetch('/api/opened_pack?file=1').then(x => x.blob()).catch(() => null);
+  if (!bytes) return;
+  $('#new-ch').click();  // the import's progress and errors show in this dialog
+  installPack(new File([bytes], name));
+}
+// once per version: closing the notice keeps it closed, and Configuração still shows the version
+async function newVersion() {
+  const r = await fetch('/api/new_version').catch(() => null), v = r?.ok ? await r.json() : {};
+  if (!v.version) return;
+  window.NEW_VERSION = v;
+  if (cur === 'setup') window.setupPaint();
+  if (store.get('ss.version.seen', '') === v.version) return;
+  const t = document.createElement('div');
+  t.className = 'toast news';
+  t.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><a class="toast-go" href="${esc(v.page)}" target="_blank" rel="noopener">${esc(I18N.t(`Versão ${v.version} disponível. Baixar`))}</a>
+    <button class="toast-x ghost icon" aria-label="${esc(I18N.t('Fechar aviso'))}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  t.addEventListener('click', e => { if (e.target.closest('a, button')) { store.set('ss.version.seen', v.version); t.remove(); } });
+  $('#toasts').append(t);
+}
+// "Meu estilo" adds the exact palette, lettering and motion to the channel brief when enabled, even when collapsed.
 // name, background, accent, caption text, caption outline, font, caption px, outline px, capitals, label corners, motion (the order of STY_F)
 const STY_PRE = [
   ['Noite', '#111a45', '#ffd23f', '#ffffff', '#000000', 'Segoe UI Black', 96, 16, 1, 'pílula', 'saltado'], ['Brasa', '#1a1310', '#f28b3c', '#fff4e6', '#000000', 'Segoe UI Black', 96, 14, 1, 'arredondado', 'rápido'],
@@ -1699,15 +1988,22 @@ const STY_FONT = [...new Set(STY_PRE.map(p => p[5]))];
 $('#sty-fonts').innerHTML = STY_FONT.map((n, i) => `<label><input type="radio" name="sty_font" value="${n}"${i ? '' : ' checked'}><span style="font-family:'${n}';font-weight:700">${n.replace(/ (UI|MS|Medium|Linotype)\b/g, '')}</span></label>`).join('');
 $('#sty-gal').innerHTML = STY_PRE.map(([n, bg, ac, tx, st, font, , stw, up, r], i) => `<button type="button" data-pre="${i}"><i style="background:${bg};color:${tx};font-family:'${font}';`
   + `-webkit-text-stroke:${stw / 4}px ${st};text-transform:${up ? 'uppercase' : 'none'}" class="no-i18n"><u style="background:${ac};border-radius:${STY_R[r]}"></u><span>Aa <b style="color:${ac}">1</b></span></i><span>${n}</span></button>`).join('');
-$('#sty-gal').onclick = e => { const b = e.target.closest('[data-pre]'); if (b) { stySet(STY_PRE[b.dataset.pre]); styPaint(); styTick(); } };
+function applyStylePreset(i) {
+  if (!Number.isInteger(i) || !STY_PRE[i]) return false;
+  stySet(STY_PRE[i]); styEl().sty_on.checked = true; styPaint(); styTick();
+  return true;
+}
+$('#sty-gal').onclick = e => { const b = e.target.closest('[data-pre]'); if (b) applyStylePreset(Number(b.dataset.pre)); };
 $('#sty-rand').onclick = () => {
   const any = a => a[Math.random() * a.length | 0];
   stySet(any(STY_PRE), STY_F.slice(0, 4));  // the colors of one style, the font, corners and motion of others
   for (const n of ['sty_font', 'sty_r', 'sty_mv']) any([...styEl()[n]]).checked = true;
-  styPaint(); styTick();
+  styEl().sty_on.checked = true; styPaint(); styTick();
 };
-$('#newch-form').addEventListener('input', e => { styPaint(); if (e.target.name === 'sty_mv') styTick(); });
-$('#newch-form').addEventListener('reset', () => setTimeout(() => { $('#sty').open = false; styPaint(); }));  // the event comes before the fields go back
+$('#newch-form').addEventListener('input', e => {
+  if (STY_F.includes(e.target.name)) styEl().sty_on.checked = true;  // changing a style control means using it; opening the panel alone does not
+  styPaint(); if (e.target.name === 'sty_mv') styTick();
+});
 $('#sty').addEventListener('toggle', () => { styPaint(); styTick(); if ($('#sty').open) $('#sty').scrollIntoView({ block: 'start', behavior: 'smooth' }); });  // the frame and "Criar canal" fit below it
 $('#newch').addEventListener('close', () => clearTimeout(styT));
 styPaint();
@@ -1715,13 +2011,15 @@ $('#newch-form').onsubmit = async e => {
   e.preventDefault();
   const f = e.target, v = k => f.elements[k].value.trim(), err = $('#newch .nf-err');
   if (!v('name')) { err.textContent = 'Dê um nome ao canal.'; return f.elements.name.focus(); }
-  const prompt = [v('prompt'), $('#sty').open && styText()].filter(Boolean).join('\n\n');  // the person's words first: line 1 is the channel's "about"
+  const prompt = [v('prompt'), window.channelLook?.(), f.elements.sty_on.checked && styText()].filter(Boolean).join('\n\n');  // keep the creator's words first for the channel description
   if (!v('refs') && !prompt) { err.textContent = 'Coloque referências, uma descrição ou as duas.'; return f.elements.refs.focus(); }
   $('#newch-ok').disabled = true; err.textContent = '';
   let j = {}, r;
-  try { r = await post('/api/channel_new', { name: v('name'), refs: v('refs'), prompt }); j = await r.json(); } catch {}
+  const provider = v('provider') || 'claude';
+  try { r = await post('/api/channel_new', { name: v('name'), refs: v('refs'), prompt, provider }); j = await r.json(); } catch {}
   $('#newch-ok').disabled = false;
   if (!r?.ok) { err.textContent = j.error || 'Sem resposta do app.'; return; }
+  window.dispatchEvent(new CustomEvent('studio-new-provider', { detail: { ch: j.id, provider } }));  // before the first paint of its chat
   $('#newch').close();
   await refresh();
   const ch = DATA.channels.find(c => c.id === j.id);
@@ -1730,12 +2028,18 @@ $('#newch-form').onsubmit = async e => {
   LATE.splice(0).forEach(m => SSE.onmessage(m));
   store.set('ss.ep.' + ch.id, '_style');
   show(ch.id); chatOff(false);
+  if (j.error) tell(I18N.t(`O canal foi criado, mas a conversa não começou: ${j.error}`));
 };
 
 // the same calls as before the channel home: remember the episode, switch to its conversation, show it
 function openEpisode(slug, ch = cur) { openTab(`${ch}:${slug || 'new'}`); input.focus(); }
 document.addEventListener('click', e => {
   if (e.target.closest('[data-new-ep]')) return $('#new-ep').click();
+  if (e.target.closest('#starter-watch')) return $('#wel-preview')?.click();  // the welcome page's example dialog
+  if (e.target.closest('#starter-setup')) return show('setup');
+  if (e.target.closest('#look-sample')) return newEpisode(I18N.t(SAMPLE_DRAFT));
+  const topic = e.target.closest('[data-starter-topic]');
+  if (topic) return newEpisode(I18N.t(STARTER[topic.dataset.starterTopic][2]));
   const inGrid = e.target.closest('#episodes, #entregas') && !e.target.closest('button, a, input, summary, [popover]');  // the whole card opens it
   if (e.target.closest('.fresh-del')) return delFresh(cur);
   if (e.target.closest('.to-studio') || (inGrid && e.target.closest('.ep.fresh'))) return openEpisode('');
@@ -1841,6 +2145,8 @@ const LATE = [];
 function railItem(ch) {
   const li = document.createElement('li');
   li.draggable = true; li.dataset.id = ch.id;
+  li.dataset.kind = ch.kind === 'brand' ? 'brand' : 'channel';
+  li.title = ch.name;
   li.innerHTML = `<button class="side-item" data-ch="${ch.id}" aria-label="${esc(ch.name)}">
     <span class="tile" aria-hidden="true">${esc(ch.mono)}</span>
     <span class="side-text"><strong>${esc(ch.name)}</strong><span>${esc(ch.about)}</span><span class="spent"></span></span>
@@ -1865,12 +2171,25 @@ function railItem(ch) {
 
 // ---------- boot ----------
 (async () => {
-  DATA = await (await fetch('/api/state')).json();
+  // Local requests can resolve before the parser reaches guided.js, extras.js or the brand editor.
+  if (document.readyState === 'loading') await new Promise(resolve =>
+    document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  try {
+    [DATA] = await Promise.all([readStudioState(), loadProviders()]);
+  } catch {
+    const d = document.createElement('dialog');
+    d.innerHTML = '<p role="alert">O app não respondeu. Tente de novo.</p><button class="primary">Tentar de novo</button>';
+    d.querySelector('button').onclick = () => location.reload();
+    d.oncancel = e => e.preventDefault();
+    document.body.append(d);
+    d.showModal();
+    return;
+  }
   stepStrip();
   const ord = DATA.prefs?.order || [], rank = id => (ord.indexOf(id) + 1) || 1e9;
   DATA.channels.sort((a, b) => rank(a.id) - rank(b.id));
   DATA.channels.forEach(railItem);
-  await refresh();
+  await refresh(DATA);
   DATA.channels.forEach(railAvatar);
   // reopen the tabs of the last session; drop episodes whose folder is gone
   for (const k of [...OPEN]) {
@@ -1886,11 +2205,14 @@ function railItem(ch) {
   const ch0 = isCh(want) || want in VIEWS ? want : DATA.channels[0]?.id || 'entregas', k0 = isCh(ch0) && keyOf(ch0);
   if (k0 && (wantTab === 'studio' || wantTab === 'editor') && !k0.endsWith(':_style')) { TP[k0] ||= { p: 'ov', ed: wantTab === 'editor' }; openTab(k0); }
   else show(ch0, 'episodes');
+  takeOpenedPack();
+  newVersion();
   window.setupCheck?.(true);  // something this PC needs is missing: the Configuração page opens by itself
   SSE = new EventSource('/events');
   SSE.onmessage = m => {
     const e = JSON.parse(m.data);
     if (e.ev === 'export') return window.Simple?.onExport(e);
+    if (e.ev === 'open_pack') return takeOpenedPack();
     if (!e.k) return;
     if (!isCh(e.k.split(':')[0])) return LATE.push(m);  // a channel made after this page loaded: replayed once /api/state lists it
     if (e.ev === 'episode' && S[e.old]) {  // adopted: move the new episode's state to its slug

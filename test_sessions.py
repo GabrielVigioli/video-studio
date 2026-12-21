@@ -1,6 +1,7 @@
 """Self-check for sessions.py: the handoff decision and what a session start passes to Claude Code (provider, connectors).
 Never launches Claude: Popen is a fake that records the argv, env and the first message.  Run: python test_sessions.py"""
 import io, json, os, tempfile, time
+from unittest.mock import patch
 import config, sessions, providers, connectors
 
 T = tempfile.mkdtemp(prefix="ss_sess_")
@@ -60,9 +61,10 @@ assert p.cmd[p.cmd.index("--model") + 1] == "deepseek-v4-pro" and p.cmd[p.cmd.in
 assert p.kw["env"]["ANTHROPIC_BASE_URL"] == "https://api.deepseek.com/anthropic" and "DEEPSEEK_API_KEY" not in p.kw["env"]
 providers.set("demo", "claude"); connectors.set("demo", "blender", False)
 os.environ["ANTHROPIC_BASE_URL"] = "https://api.deepseek.com/anthropic"  # left over from a provider: dropped for Claude
-s3 = sessions.Claude(C, "fox", "sonnet"); s3.say("oi")
+assert s2.model == "claude-opus-5-6"  # the default of a new conversation
+s3 = sessions.Claude(C, "fox", "claude-sonnet-5-6"); s3.say("oi")
 p = started[-1]
-assert p.cmd[p.cmd.index("--model") + 1] == "sonnet" and "--mcp-config" not in p.cmd and "ANTHROPIC_BASE_URL" not in p.kw["env"]
+assert p.cmd[p.cmd.index("--model") + 1] == "claude-sonnet-5-6" and "--mcp-config" not in p.cmd and "ANTHROPIC_BASE_URL" not in p.kw["env"]
 del os.environ["ANTHROPIC_BASE_URL"], os.environ["DEEPSEEK_API_KEY"]
 
 # a missing key: the chat says which, nothing starts
@@ -76,7 +78,15 @@ os.makedirs(os.path.join(B["cwd"], "v1", "media"))
 sb = sessions.Claude(B, "v1")
 ok = lambda tool, inp: sb.brand_allows(tool, inp)
 vid = os.path.join(B["cwd"], "v1")
-assert ok("Read", {"file_path": "C:/Windows/x"}) and ok("Grep", {"pattern": "x"})
+skill = os.path.join(config.SKILLS, "brand-video", "reference.md")
+assert ok("Read", {"file_path": os.path.join(vid, "project.json")}) and ok("Read", {"file_path": skill}) and ok("Grep", {"pattern": "x"})
+assert ok("Glob", {"pattern": "**/*.html"}) and ok("Glob", {"pattern": "*.md", "path": os.path.dirname(skill)})
+for tool, inp in (("Read", {"file_path": os.path.join(config.ROOT, "keys.json")}), ("Read", {"file_path": os.path.join(vid, "..", "..", "..", "x")}),
+                  ("Read", {"file_path": r"\\host\share\x"}), ("Grep", {"pattern": "x", "path": "//host/share"}), ("Grep", {"pattern": "x", "path": T}),
+                  ("Glob", {"pattern": "../**"}), ("Glob", {"pattern": os.path.join(T, "**")}), ("Glob", {"pattern": "~/*"})):
+    assert not ok(tool, inp), (tool, inp)
+for name in (os.path.join(".claude", "settings.json"), os.path.join(".Claude", "skills", "x", "SKILL.md"), ".mcp.json", "CLAUDE.md", "claude.md.", "CLAUDE.md::$DATA", "AGENTS.md"):
+    assert not ok("Write", {"file_path": os.path.join(B["cwd"], name)}), name
 assert ok("Write", {"file_path": os.path.join(vid, "project.json")}) and ok("Edit", {"file_path": os.path.join(vid, "scenes", "s.html")})
 assert not ok("Write", {"file_path": os.path.join(vid, "edits.json")})            # the owner's hand edits
 assert not ok("Write", {"file_path": os.path.join(vid, "media", "pao.jpg")})       # the owner's photos
@@ -97,5 +107,13 @@ assert not ok("WebFetch", {"url": "https://x"}) and not ok("mcp__playwright__bro
 os.makedirs(os.path.join(B["cwd"], "_marca"))  # the links a brand was made from (Nova marca) may be read, nothing else
 json.dump({"links": ["padariasol.com.br", "@padariasol"]}, open(os.path.join(B["cwd"], "_marca", "fontes.json"), "w"))
 assert ok("WebFetch", {"url": "https://www.padariasol.com.br/cardapio"}) and ok("WebFetch", {"url": "https://www.instagram.com/padariasol/"})
+for bad in ("https://evil.example\\@padariasol.com.br/?d=1", "https://a@padariasol.com.br/", "https://evil.example\t@padariasol.com.br"):
+    assert not ok("WebFetch", {"url": bad}), bad
 assert not ok("WebFetch", {"url": "https://x.com"}) and not ok("WebFetch", {"url": "http://127.0.0.1/"}) and not ok("WebFetch", {})
+
+# a task's title must stay text in the console's PowerShell command, curly quotes included
+with patch.object(sessions.system, "new_console") as console, patch.object(sessions.system, "PLATFORM", "win32"):
+    sessions.tail_console("sid", "t1", "a\u2019; calc")
+assert "= 'a\u2019\u2019; calc'; " in console.call_args[0][0][-1], console.call_args
+
 print("SESSIONS_OK")

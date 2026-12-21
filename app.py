@@ -5,7 +5,7 @@ Run:  python app.py            (desktop window; or double-click start.cmd)
 
 Each channel gets its own headless Claude Code session (`claude -p`, stream-json in and out)
 on the user's own login. Every permission request goes to the UI; nothing runs unapproved.
-Finished videos are gathered (hardlinked) into deliveries/<channel>/<slug>/.
+A finished video is delivered in <episode>/entrega/; layouts without it are hardlinked into deliveries/<channel>/<slug>/.
 
 One topic per file. This one is the HTTP server and the start; it is the only one that is run, and no other
 module imports it (run as a script it is "__main__": an `import app` elsewhere would make a second copy).
@@ -17,6 +17,7 @@ module imports it (run as a script it is "__main__": an `import app` elsewhere w
   sessions.py    Claude Code: one session per episode, its events, its transcripts, the plan limits
   routes.py      every HTTP path the UI calls, one function each (routes_brand.py: simple mode's)
   pcsetup.py     the Setup page: what this PC needs and the button for each missing piece
+  support.py     the new version notice, the error log, the diagnostic text, a double-clicked .ssengine
   editor.py      the Editor tab: timeline lanes, waveforms, notes on frames
   youtube.py     YouTube login, upload and numbers
 Simple mode (business brands):
@@ -26,7 +27,7 @@ Simple mode (business brands):
   project.py     a brand video's project.json: layers, edits, undo
   render.py      frames and the mp4 export of a project (Chromium + ffmpeg)
 """
-import config, analytics, automation, sessions, routes, routes_brand, pcsetup, system
+import config, analytics, automation, sessions, routes, routes_brand, pcsetup, support, system
 import urllib.request
 import hmac, ipaddress, json, mimetypes, os, re, shutil, socket, subprocess, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -117,6 +118,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/media/"):  # a brand video's own files, for the player: /media/<key>/<brand>/<video>/<path in the video>
             real = routes_brand.media_key(path) and routes_brand.media_path(unquote(path).split("/", 3)[3])
             return self._file(real, scene=True) if real else self._json({"error": "not found"}, 404)
+        if path == "/gallery/starter-demo.mp4" or re.fullmatch(r"/gallery/market/[a-z0-9_]+\.mp4", path):
+            # Use Range for the demo players, including when they seek or cancel a short preview.
+            demo = os.path.join(config.ROOT, "ui", *path[1:].split("/"))
+            if os.path.isfile(demo): return self._file(demo)
         return super().do_GET()  # the UI's own files
 
     def do_POST(self):
@@ -169,23 +174,47 @@ def temp_alarm(topic):
 
 
 def main():
-    threading.Thread(target=automation.queue_loop, daemon=True).start()
-    if any(c.get("kind") == "brand" for c in config.CHANNELS): routes_brand.music_pack()
     os.makedirs(config.ENTREGAS, exist_ok=True)
     pcsetup.fresh_path()
     if "--remote" in sys.argv: return remote_setup()
+    support.start_log()
+    pack = support.pack_argument(sys.argv[1:])
+    # a double-clicked pack starts the app in the pack's folder (Downloads), and Windows looks there first for ffmpeg, claude and python modules
+    os.chdir(config.ROOT)
     class Srv(ThreadingHTTPServer):
         allow_reuse_address = False  # on Windows SO_REUSEADDR let a second server share the port and the window showed it
+        def handle_error(self, request, client_address):  # the base class prints to a console the app does not have
+            e = sys.exc_info()[1]
+            if not isinstance(e, ConnectionError): support.log_error("request", e)  # the page closed or reloaded: not an error
     try:
         # Windows lets a 127.0.0.1 bind sit on top of a running copy's 0.0.0.0 one, so ask the port first
         try: socket.create_connection(("127.0.0.1", config.PORT), 0.5).close(); raise OSError("port in use")
         except (ConnectionError, TimeoutError): pass
         srv = Srv(("0.0.0.0" if config.REMOTE else "127.0.0.1", config.PORT), Handler)
     except OSError:
+        if support.hand_to_running_app(config.PORT, pack): return  # a second click on the icon shows the open window
         system.alert("Video Studio", config.L(f"O Video Studio já está aberto, ou outro programa usa a porta {config.PORT}. Feche-o e abra o Video Studio de novo.",
                                               f"Video Studio is already open, or another program uses port {config.PORT}. Close it and open Video Studio again.",
                                               f"Video Studio ya está abierto, o otro programa usa el puerto {config.PORT}. Ciérralo y abre Video Studio de nuevo."))
         sys.exit(1)
+    import engine_recovery
+    try: srv.data_lock = engine_recovery.hold_data()  # kept as long as the server: another copy, on another port, must not touch the same channels
+    except OSError:
+        system.alert("Video Studio", config.L("Outro Video Studio já usa esta pasta de dados, ou o app não consegue gravar nela. Feche o outro e abra o Video Studio de novo.",
+                                              "Another Video Studio already uses this data folder, or the app cannot write to it. Close the other one and open Video Studio again.",
+                                              "Otro Video Studio ya usa esta carpeta de datos, o la app no puede escribir en ella. Cierra el otro y abre Video Studio de nuevo."))
+        srv.server_close()
+        sys.exit(1)
+    try: engine_recovery.recover()  # this copy holds the data and nothing else runs yet: an engine install cut short is settled first
+    except engine_recovery.RecoveryError:
+        system.alert("Video Studio", config.L("A instalação de uma engine foi interrompida e não consegui recuperar com segurança. Guardei as cópias antigas. Feche os programas que usam a engine e abra o Video Studio de novo. Se o aviso voltar, peça ajuda antes de apagar arquivos.",
+                                              "An engine install was interrupted and I could not recover it safely. The old copies are kept. Close any program using the engine and open Video Studio again. If this message comes back, ask for help before deleting files.",
+                                              "La instalación de un engine se interrumpió y no pude recuperarla de forma segura. Guardé las copias antiguas. Cierra los programas que usan el engine y abre Video Studio de nuevo. Si el aviso vuelve, pide ayuda antes de borrar archivos."))
+        srv.server_close()
+        sys.exit(1)
+    if pack: support.open_pack(pack)  # the page asks for it when it loads
+    threading.Thread(target=automation.queue_loop, daemon=True).start()
+    if any(c.get("kind") == "brand" for c in config.CHANNELS): routes_brand.music_pack()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=analytics.an_auto_loop, daemon=True).start()
     if config.REMOTE and config.REMOTE.get("ntfy"): threading.Thread(target=temp_alarm, args=(config.REMOTE["ntfy"],), daemon=True).start()

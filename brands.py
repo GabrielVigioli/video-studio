@@ -4,7 +4,7 @@ A brand is a channel of kind "brand" (channels.json, videos/<id>/). Its kit and 
 video is a folder with brief.json, project.json (project.py), media/ and out/. Claude makes the video with the bundled
 skill brand-video; the app edits and exports it (render.py).
 """
-import base64, glob, hashlib, io, json, os, re, secrets, shutil, time, urllib.request
+import base64, filecmp, glob, hashlib, io, json, os, re, secrets, shutil, time, urllib.request
 from urllib.parse import quote
 
 import config, library, project, sessions
@@ -241,12 +241,73 @@ def media(c, slug=None):
     """The brand's photos/videos (slug None) or one video's, newest first."""
     base = kit_dir(c) if slug is None else video_dir(c, slug)
     if not base: return []
-    out = []
+    out, tag = [], tags(c) if slug is None else {}
     for f in glob.glob(os.path.join(base, "media", "*")):
         kind = UPLOAD_EXT.get(os.path.splitext(f)[1].lower())
         if kind and os.path.isfile(f):
-            out.append({"name": os.path.basename(f), "rel": "media/" + os.path.basename(f), "kind": kind, "url": _url(f), "at": os.path.getmtime(f)})
+            name = os.path.basename(f)
+            out.append({"name": name, "rel": "media/" + name, "kind": kind, "url": _url(f), "at": os.path.getmtime(f),
+                        **({"tag": tag[name]} if name in tag else {})})
     return sorted(out, key=lambda m: -m["at"])
+
+
+# ---------- the library: the brand's own photos and videos marked as a character or a place, to use again ----------
+TAGS = "etiquetas.json"  # in _marca: {file name in _marca/media: one of TAG}
+TAG = ("personagem", "cenario")
+
+
+def tags(c):
+    t = _read(os.path.join(kit_dir(c), TAGS), {})
+    return {k: v for k, v in t.items() if v in TAG} if isinstance(t, dict) else {}
+
+
+def kit_media(c, rel):
+    """The real path of one of the brand's own media, or None: only a media file directly in _marca/media."""
+    src = project.inside(kit_dir(c), rel)
+    ok = src and os.path.isfile(src) and os.path.dirname(src) == os.path.realpath(os.path.join(kit_dir(c), "media"))
+    return src if ok and UPLOAD_EXT.get(os.path.splitext(src)[1].lower()) else None
+
+
+def tag_media(c, rel, tag):
+    """Mark one of the brand's photos or videos (tag "" takes the mark off). None or (error, status)."""
+    src = kit_media(c, rel)
+    if not src or UPLOAD_EXT[os.path.splitext(src)[1].lower()] == "audio": return "Arquivo não encontrado.", 404
+    if tag and tag not in TAG: return "Etiqueta desconhecida.", 400
+    with project.LOCK:
+        # files that are gone lose their mark: a later upload with the same name starts without one
+        t = {k: v for k, v in tags(c).items() if os.path.isfile(os.path.join(kit_dir(c), "media", k))}
+        t.pop(os.path.basename(src), None)
+        if tag: t[os.path.basename(src)] = tag
+        _write(os.path.join(kit_dir(c), TAGS), t)
+    return None
+
+
+def take_media(c, d, rels):
+    """Copy some of the brand's media into a video's media/, never over another file. Returns their paths in the video.
+    Real copies, not links: a later change to one video must not reach the brand or another video."""
+    out = []
+    with project.LOCK:
+        for rel in rels[:30] if isinstance(rels, list) else []:
+            src = kit_media(c, rel)
+            if not src: continue
+            stem, ext = os.path.splitext(os.path.basename(src))
+            name, n = stem + ext, 1
+            while os.path.exists(os.path.join(d, "media", name)) and not filecmp.cmp(src, os.path.join(d, "media", name)): n += 1; name = f"{stem}_{n}{ext}"
+            dst = os.path.join(d, "media", name)
+            if not os.path.exists(dst): _copy(src, dst)
+            if "media/" + name not in out: out.append("media/" + name)
+    return out
+
+
+def _copy(src, dst):
+    """A full copy or nothing at dst."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        shutil.copy2(src, dst + ".part")
+        os.replace(dst + ".part", dst)
+    except OSError:
+        if os.path.exists(dst + ".part"): os.remove(dst + ".part")
+        raise
 
 
 # ---------- videos ----------
@@ -289,8 +350,8 @@ def video_new(c, brief):
     kd, k = kit_dir(c), kit(c)
     picked = []
     for rel in b.get("media") or []:
-        src = project.inside(kd, rel)
-        if not src or not os.path.isfile(src) or os.path.dirname(src) != os.path.realpath(os.path.join(kd, "media")): continue
+        src = kit_media(c, rel)
+        if not src: continue
         dst = os.path.join(d, "media", os.path.basename(src))
         try: os.link(src, dst)
         except OSError: shutil.copy2(src, dst)
@@ -305,6 +366,58 @@ def video_new(c, brief):
     _write(os.path.join(d, "brief.json"), b)
     project.new(d, b["format"], {**k, "colors": k["colors"]})
     return slug, None
+
+
+WORDS = {"text", "sub", "was", "now", "items"}  # what a variation may rewrite in a text or block clip
+
+
+def video_variation(c, slug, topic, texts=None, picks=None):
+    """A new video from an existing one: same structure, colours and media, another offer or theme. The copy is
+    independent (real copies) and starts clean: the hand edits are part of its project.json, and the exports, the notes,
+    the post text and the conversation stay with the original. No AI runs.
+    texts = {clip id: {one of WORDS: new value}}; picks = more of the brand's media to put in it.
+    Returns (slug, None) or (None, (error, status)); after an error nothing of the copy is left."""
+    d = video_dir(c, slug)
+    if not d: return None, ("Vídeo não encontrado.", 404)
+    b = {**clean_brief(_read(os.path.join(d, "brief.json"), {})), "topic": clean_brief({"topic": topic})["topic"]}
+    if len(b["topic"]) < 3: return None, ("Conte em poucas palavras sobre o que é o vídeo.", 400)
+    with project.LOCK: p = project.apply(project.raw(d), project.history(d)["steps"])
+    clips = {x.get("id"): x for t in p.get("tracks") or [] for x in t.get("clips") or []}
+    if not clips: return None, ("Este vídeo ainda está vazio. Crie a variação quando ele estiver montado.", 409)
+    if not isinstance(texts or {}, dict): return None, ("Textos inválidos.", 400)
+    for cid, ch in (texts or {}).items():
+        x = clips.get(cid)
+        if not x or x.get("type") not in ("text", "block"): return None, ("O vídeo mudou enquanto você preenchia. Abra a variação de novo.", 409)
+        clean = isinstance(ch, dict) and not set(ch) - (WORDS & project.KEYS[x["type"]]) and project.clip(d, {**x, **ch}, [])
+        if not clean: return None, ("Textos inválidos.", 400)
+        x.update({k: clean[k] for k in ch})
+    # only what the video is made of, each file really inside its folder
+    media_dir = os.path.join(d, "media")
+    rels = {"media/" + f for f in (os.listdir(media_dir) if os.path.isdir(media_dir) else []) if UPLOAD_EXT.get(os.path.splitext(f)[1].lower())}
+    for top, _, files in os.walk(os.path.join(d, "scenes")):
+        rels |= {os.path.relpath(os.path.join(top, f), d).replace("\\", "/") for f in files}
+    rels |= {str(r).replace("\\", "/") for r in [*(x.get("src") for x in clips.values()), (p.get("brand") or {}).get("logo"), (p.get("captions") or {}).get("src")] if r}
+    files = {r: src for r in sorted(rels) if (src := project.inside(d, r)) and os.path.isfile(src)}
+    base, n = slugify(b["topic"])[:28].strip("_") or "video", 1
+    new_slug = base
+    while True:
+        new_d = os.path.join(c["cwd"], new_slug)
+        try: os.mkdir(new_d); break  # fails when the name is taken: a folder that exists is never touched
+        except FileExistsError: n += 1; new_slug = f"{base}_{n}"
+        except OSError: return None, ("Não consegui criar a pasta da variação.", 500)
+    try:
+        os.mkdir(os.path.join(new_d, "media"))
+        for r, src in files.items(): _copy(src, os.path.join(new_d, r))
+        b["media"] = [m for m in b["media"] if m in files] + take_media(c, new_d, picks)
+        credits = dict.fromkeys(str(x["credit"]) for x in clips.values() if x.get("type") == "audio" and x.get("credit"))
+        if credits:  # the same music: the new post must name its author too
+            with open(os.path.join(new_d, "post.txt"), "w", encoding="utf-8") as f: f.write("\n".join("Música: " + x for x in credits))
+        _write(os.path.join(new_d, project.PROJECT), p)
+        _write(os.path.join(new_d, "brief.json"), {**b, "created": time.strftime("%Y-%m-%d %H:%M")})  # last: only now it is a video
+    except OSError:
+        shutil.rmtree(new_d, ignore_errors=True)
+        return None, ("Não consegui copiar os arquivos do vídeo. Confira o espaço em disco e tente de novo.", 500)
+    return new_slug, None
 
 
 def use_music(c, slug, path):

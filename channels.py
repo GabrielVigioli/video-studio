@@ -12,15 +12,45 @@ def channels_state():
         eps = []
         for slug, folder, files in episodes.scan(c):
             dst = episodes.collect(c, slug, files)
-            got = sorted(os.listdir(dst)) if os.path.isdir(dst) else []
+            own = files and dst == os.path.dirname(files[0])  # delivered in the episode's own entrega/
+            got = sorted(map(os.path.basename, files)) if own else sorted(os.listdir(dst)) if os.path.isdir(dst) else []
             eps.append({"slug": slug, "folder": folder, "status": episodes.status(c, slug, folder),
-                        "files": [{"name": n, "url": f"/entregas/{c['name']}/{slug}/{n}"} for n in got]})
+                        "files": [{"name": n, "url": "/file?p=" + quote(os.path.join(dst, n)) if own else f"/entregas/{c['name']}/{slug}/{n}"} for n in got]})
         eps.sort(key=lambda e: -os.path.getmtime(e["folder"]))
         L = lay.get(c["id"], {}); order = L.get("order", [])
         eps.sort(key=lambda e: order.index(e["slug"]) if e["slug"] in order else -1)  # stable: unplaced (new) ones stay newest first, on top
         for e in eps: e["posted"] = e["slug"] in L.get("posted", [])
-        res.append({k: c.get(k) for k in ("id", "name", "mono", "about", "skill", "style", "lang", "layout", "kind")} | {"episodes": eps, "study": style_info(c), "mode": automation.mode_get(c["id"])})
+        res.append({k: c.get(k) for k in ("id", "name", "mono", "about", "skill", "style", "lang", "layout", "kind")} | {"episodes": eps, "study": style_info(c), "mode": automation.mode_get(c["id"])}
+                   | {"sampleScript": sample_script(c)}
+                   | ({"preview": p} if (p := preview_info(c)) else {}))
     return res
+
+
+def sample_script(c):
+    """A real, nonempty script in this engine. Do not follow redirected sample folders."""
+    if c.get("layout") != "generic": return False
+    path = os.path.join(os.path.realpath(c["cwd"]), "_engine", "sample", "script_v1.md")
+    try:
+        return (os.path.normcase(os.path.realpath(path)) == os.path.normcase(path)
+                and os.path.isfile(path) and os.path.getsize(path) > 0)
+    except (OSError, ValueError): return False
+
+
+def preview_info(c):
+    """The finished example video a channel pack brings, as {url, thumb}, or None: _engine/preview.mp4, or the path the
+    3D Explained pack already used. Only a real file inside the channel's own _engine (a link out of it does not count)."""
+    if c.get("layout") != "generic": return None
+    names = ["preview.mp4"] + ([os.path.join("assets", "reference.mp4")] if c.get("skill") == "vs-explained3d-video" else [])
+    for n in names:
+        try:
+            root = os.path.join(os.path.realpath(c["cwd"]), "_engine")
+            f = os.path.realpath(os.path.join(root, n))
+            if not os.path.normcase(f).startswith(os.path.normcase(root) + os.sep) or not os.path.isfile(f): continue
+            st = os.stat(f)
+            if st.st_size and episodes.readable(f):
+                return {"url": f"/file?p={quote(f)}&v={st.st_mtime_ns}", "thumb": f"/thumb?p={quote(f)}&at=1&t={st.st_mtime_ns}"}
+        except (OSError, ValueError): continue
+    return None
 
 
 def style_info(c):
@@ -157,57 +187,16 @@ def delete_channel(cid):
     return None
 
 
-def import_engine(path, overwrite=False):
+def import_engine(path, overwrite=False, *, require_signed=False, preview=False, expected_digest=None):
     """Install an engine pack (.zip / .ssengine) as a channel. The pack holds engine.json
     {"id", "name", "about", "skill", "version"?, "mono"?, "needs"?: {"programs": [...], "env": [...]}},
     skill/ (copied to ~/.claude/skills/<skill>/) and engine/ (copied to videos/<id>/, generic layout).
-    An installed engine is replaced only with overwrite; its episodes stay. Returns (result, None) or (None, (error, status))."""
-    import zipfile
-    try: z = zipfile.ZipFile(path)
-    except (OSError, zipfile.BadZipFile): return None, ("O arquivo não é um pacote de engine (.zip).", 400)
-    with z:
-        names = [n for n in z.namelist() if not n.endswith("/")]
-        top = "" if "engine.json" in names else next((n[:-len("engine.json")] for n in names if n.count("/") == 1 and n.endswith("/engine.json")), None)
-        if top is None: return None, ("Falta engine.json no pacote.", 400)
-        try: m = json.loads(z.read(top + "engine.json").decode("utf-8-sig"))
-        except (ValueError, UnicodeDecodeError): return None, ("engine.json está quebrado.", 400)
-        if not isinstance(m, dict): return None, ("engine.json está quebrado.", 400)
-        cid, name, skill = (str(m.get(k) or "") for k in ("id", "name", "skill"))
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_]{0,31}", cid) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", skill) \
-                or not re.fullmatch(r"[\w][\w ()&'!,.+-]{0,39}", name) or name.endswith("."):
-            return None, ("engine.json precisa de id, name e skill válidos.", 400)
-        if f"{top}skill/SKILL.md" not in names: return None, ("Falta skill/SKILL.md no pacote.", 400)
-        dest = {"skill/": os.path.join(config.SKILLS, skill), "engine/": os.path.join(config.VIDEOS, cid)}
-        files = []
-        for n in names:
-            rel = n[len(top):]
-            d = next((d for p, d in dest.items() if rel.startswith(p)), None)
-            if d is None: continue
-            out = os.path.realpath(os.path.join(d, rel.split("/", 1)[1]))
-            if not out.startswith(os.path.realpath(d) + os.sep): return None, (f"Caminho inválido no pacote: {n}", 400)
-            files.append((n, out))
-        with sessions.CONVS:
-            try: user = config.read_user_channels()
-            except (OSError, ValueError): return None, ("Não consegui ler channels.json.", 500)
-            mine = next((c for c in user if isinstance(c, dict) and c.get("id") == cid), None)
-            if cid in config.CH and not mine: return None, (f'"{cid}" já é um canal deste app.', 409)
-            if any(c["name"].casefold() == name.casefold() and c["id"] != cid for c in config.CHANNELS): return None, ("Já existe um canal com esse nome.", 409)
-            if (mine or any(os.path.exists(d) for d in dest.values())) and not overwrite:
-                return None, ({"exists": name, "version": (mine or {}).get("engine", "")}, 409)
-            for n, out in files:
-                os.makedirs(os.path.dirname(out), exist_ok=True)
-                with z.open(n) as src, open(out, "wb") as f: shutil.copyfileobj(src, f)
-            os.makedirs(dest["engine/"], exist_ok=True)
-            words = [w for w in cid.split("_") if w]
-            c = {"id": cid, "name": name, "mono": str(m.get("mono") or (words[0][0] + words[1][0] if len(words) > 1 else words[0][:2]))[:2].upper(),
-                 "about": str(m.get("about") or "")[:80], "skill": skill, "cwd": dest["engine/"], "layout": "generic",
-                 "engine": str(m.get("version") or "")[:20], "needs": m.get("needs") if isinstance(m.get("needs"), dict) else {},
-                 "commands": commands_of(m), "created": (mine or {}).get("created") or time.strftime("%Y-%m-%d %H:%M")}
-            with open(config.CHJSON, "w", encoding="utf-8") as f:
-                json.dump([c if x is mine else x for x in user] + ([] if mine else [c]), f, ensure_ascii=False, indent=1)
-            if cid in config.CH: config.CH[cid].update(c)
-            else: config.CHANNELS.append(c); config.CH[cid] = c
-    return {"id": cid, "name": name, "files": len(files), "missing": lacking(needs_of(c))}, None
+    An installed engine is replaced only with overwrite; its episodes stay. A .ssengine, or any pack with require_signed,
+    needs a good signature. preview only looks: {id, name, version, verified, files, digest}, nothing written.
+    expected_digest: the SHA-256 a preview gave; another file is refused (409).
+    Returns (result, None) or (None, (error, status))."""
+    import engine_install  # it imports this module
+    return engine_install.install(path, overwrite, require_signed=require_signed, preview=preview, expected_digest=expected_digest)
 
 
 EXPORTS = os.path.join(config.ROOT, "exports")  # engine packs made by "Export engine"; kept out of git
@@ -295,6 +284,9 @@ def needs_of(c):
 # How Configuração helps with a program a channel needs: the winget package that installs it, the official download page,
 # and the folders a normal install puts it in when it does not go on PATH (Blender, for one, never does).
 PROGRAMS = {
+    "msedge": {"url": "https://www.microsoft.com/edge/download",
+               "dirs": [r"%ProgramFiles(x86)%\Microsoft\Edge\Application", r"%ProgramFiles%\Microsoft\Edge\Application",
+                        r"%LOCALAPPDATA%\Microsoft\Edge\Application"] if os.name == "nt" else []},
     "blender": {"winget": "BlenderFoundation.Blender", "url": "https://www.blender.org/download/",
                 "dirs": [r"%ProgramFiles%\Blender Foundation\Blender*", r"%LOCALAPPDATA%\Programs\Blender Foundation\Blender*"]
                 if os.name == "nt" else ["/Applications/Blender.app/Contents/MacOS"]},  # macOS file system ignores case: "blender" finds Blender
@@ -345,6 +337,26 @@ def engine_args(c, tpl, ep, t):
     return args
 
 
+FRAME_COUNT = re.compile(r"\bframe\s+(?:\d{1,9}\s+\()?(\d{1,9})(?:/|\s+of\s+)(\d{1,9})\b", re.I)
+
+
+def render_progress(run):
+    """Read only the latest output of a running editor command. No synthetic percentages."""
+    if run.get("code") is not None or run.get("cmd") not in ("test", "final", "preview", "stills"): return None
+    now = time.monotonic()
+    info = {"mode": run["cmd"], "part": "Renderizando", "elapsed": int(now - run["started"])}
+    try:
+        with open(run["log"], "rb") as f:
+            f.seek(max(0, f.seek(0, 2) - 8192))
+            pairs = FRAME_COUNT.findall(f.read().decode("utf-8", errors="replace"))
+        if pairs:
+            n, total = map(int, pairs[-1])
+            if 0 <= n <= total and total:
+                info.update(n=n, of=total)
+    except OSError: pass
+    return info
+
+
 def engine_cmd(c, slug, cmd, t=0.0, folder=None):
     """Run one of the channel's engine commands in its folder, in the background, {ep} and {t} filled in per argument.
     Returns the run (see RUNS); "frame" adds the png it printed last, when readable."""
@@ -356,14 +368,16 @@ def engine_cmd(c, slug, cmd, t=0.0, folder=None):
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with RUNS_LOCK:
         if (RUNS.get(c["id"]) or {}).get("code", 0) is None: raise RuntimeError("busy")
-        RUNS[c["id"]] = run = {"cmd": cmd, "slug": slug, "code": None, "log": log}
+        with open(log, "wb"): pass  # clear the previous version before a poll can read it
+        RUNS[c["id"]] = run = {"cmd": cmd, "slug": slug, "code": None, "log": log, "started": time.monotonic()}
     def go():
         try:
-            with open(log, "w", encoding="utf-8", errors="replace") as f:
-                p = subprocess.run(args, cwd=c["cwd"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, errors="replace", timeout=ENGINE_TIMEOUT, creationflags=system.NOWIN)
-                f.write(p.stdout)
-            code, out = p.returncode, p.stdout
+            with open(log, "wb") as f:
+                p = subprocess.run(args, cwd=c["cwd"], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                   env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"},
+                                   timeout=ENGINE_TIMEOUT, creationflags=system.NOWIN)
+            with open(log, encoding="utf-8", errors="replace") as f:
+                code, out = p.returncode, f.read()
             if cmd == "frame" and code == 0:
                 last = (out.strip().splitlines() or [""])[-1].strip()
                 png = os.path.realpath(os.path.join(c["cwd"], last)) if last else ""

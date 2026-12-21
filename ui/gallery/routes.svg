@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260">
+<defs>
+  <pattern id="sea" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" stroke="#8b8781" opacity=".28" fill="none"/></pattern>
+  <pattern id="lines" width="9" height="9" patternUnits="userSpaceOnUse"><path stroke="#958462" d="M0 9l9-9"/></pattern>
+  <path id="coast" d="M-20 126l53-37 10 9 19-5 5-13 34-19-3-24 23-16 11-38H-20zM269 114l-49 17-8 14-26 13-14-4-38 42-18-8-42 40-17 61h212zM42 157l6-9 9 3-2 16-13 8zM180 96l14-15 3 14-14 10z"/>
+</defs>
+<path fill="#b0d9d9" d="M0 0h240v260H0z"/>
+<g fill="none" stroke="#588587" stroke-linejoin="round"><use href="#coast" stroke-width="21" opacity=".3"/><use href="#coast" stroke-width="12" opacity=".5"/><use href="#coast" stroke-width="6" opacity=".6"/></g>
+<use href="#coast" fill="#f2e6c6" stroke="#7b7054" stroke-width="2"/>
+<use href="#coast" fill="url(#lines)" opacity=".35"/>
+<path fill="url(#sea)" d="M0 0h240v260H0z"/>
+<path stroke="#be362e" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 9" fill="none" d="M49 65Q97 232 187 183"/>
+<g stroke="#fff4d9" stroke-width="4" fill="#bd3327"><circle cx="49" cy="65" r="10"/><circle cx="187" cy="183" r="10"/></g>
+<path transform="translate(110 153) rotate(36)" d="M-30-2l11-3-14-33 9 1L2-6h20q23 6 0 12H2l-26 32-9 1 14-34-11-3-13 11h-5l6-13-6-13h5z" fill="#1e3443" stroke="#fff7d8" stroke-width="2"/>
+<g transform="translate(193 44)" stroke="#284653"><circle r="15" fill="none"/><path fill="#284653" d="M0-23l4 19 15 4-15 4-4 19-4-19-15-4 15-4z"/></g>
+</svg>

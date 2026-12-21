@@ -348,6 +348,8 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-selec
 .toast-x { width: 28px; height: 28px; }
 .toast-x svg { width: 15px; height: 15px; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+.toast.news { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.toast.news .toast-dot { background: var(--accent); }
 .toast.up { border-color: color-mix(in srgb, var(--info) 45%, var(--border)); padding-right: 12px; }
 .toast.up .toast-dot { background: var(--info); }
 .toast.up.err { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); padding-right: 4px; }
@@ -359,7 +361,7 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-selec
   #new-ep .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 .view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-#studio, #episodes, #entregas, #overview, #ideas, #setup { overflow: hidden; }
+#studio, #episodes, #entregas, #overview, #ideas, #market, #setup { overflow: hidden; }
 
 /* ---------- stage stepper ---------- */
 #studio > .strip { flex-shrink: 0; padding: 12px 12px 10px; border-bottom: 1px solid var(--border); }
@@ -610,7 +612,7 @@ pre.credit { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.55 var(--mono)
 .info-txt { white-space: pre-wrap; display: grid; gap: 8px; justify-items: start; }
 
 /* ---------- episodes and deliveries ---------- */
-#episodes, #entregas, #overview, #ideas, #setup { overflow: auto; padding: 16px; }
+#episodes, #entregas, #overview, #ideas, #market, #setup { overflow: auto; padding: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 200px)); gap: 12px; align-content: start; }
 .ep { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; transition: border-color 140ms ease; }
 .ep:hover { border-color: var(--border-strong); }
@@ -780,6 +782,19 @@ dialog:is(#convs, #newch, #ytd)::backdrop { background: rgba(4, 4, 6, .65); }
 .dlg-head strong { font-size: 16px; font-weight: 600; }
 .dlg-note { margin: 12px 16px 4px; color: var(--text-dim); font-size: 13px; }
 dialog:is(#newch, #ytd) { max-height: 94vh; }
+/* the app's own question (ask() in app.js). No motion on the way out: the answer acts at once */
+dialog.ask {
+  width: min(440px, 92vw); max-height: 86vh; padding: 20px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+}
+dialog.ask[open] { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); @starting-style { opacity: 0; transform: scale(.97); } }
+dialog.ask::backdrop { background: rgba(4, 4, 6, .65); }
+.ask strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; }
+.ask p { margin: 8px 0 0; color: var(--text-dim); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.ask .danger { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+.ask input { width: 100%; margin-top: 12px; }
+.ask-acts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+@media (prefers-reduced-motion: reduce) { dialog.ask[open] { transition: opacity 180ms var(--ease-out); @starting-style { transform: none; } } }
 #newch-form, #ytd form { display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; }
 #newch .dlg-note { margin-bottom: 0; }
 .nf { display: flex; flex-direction: column; gap: 8px; margin: 0 16px; font-size: 13px; font-weight: 500; color: var(--text-dim); }
@@ -806,6 +821,7 @@ dialog:is(#newch, #ytd) { max-height: 94vh; }
 /* "Meu estilo" in the new-channel dialog: the controls on the left, a live 9:16 frame on the right */
 #newch:has(#sty[open]) { width: min(940px, 96vw); }
 .sty { margin: 0 16px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface-2); }
+.sty-use { display: flex; align-items: center; gap: 6px; margin: 0 16px 6px; font-size: 13px; cursor: pointer; }
 .sty > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-md); }
 .sty > summary::-webkit-details-marker { display: none; }
 .sty > summary:hover { background: var(--surface-3); }
@@ -985,10 +1001,9 @@ dialog:is(#newch, #ytd) { max-height: 94vh; }
 #posted-all { margin-top: 12px; }
 .q-msg { color: var(--text-dim); font-size: 13px; }
 /* first run, no channel yet */
-.welcome { max-width: 620px; margin: 48px auto 32px; padding: 24px 32px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
-.welcome h2 { margin: 0 0 12px; font-size: 20px; }
-.welcome p { color: var(--text-dim); line-height: 1.55; margin: 0 0 10px; }
-.welcome-act { display: flex; gap: 10px; margin-top: 16px; }
+.welcome h2, .welcome p { margin: 0; }
+.welcome p { color: var(--text-dim); line-height: 1.55; }
+.welcome-act { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 
 /* extras.js: Análise do canal */
 /* Analytics: channel header tabs and the YouTube dashboard. Data marks: one blue (var(--info), validated on --surface);
@@ -1453,6 +1468,8 @@ details.panel:not([open]) { padding-block: 12px; }
 a.btn { display: inline-block; padding: 4px 8px; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--text); text-decoration: none;
   background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 a.btn:hover { background: var(--surface-3); }
+a.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+a.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .panel .nf-help { margin: 10px 16px 0; }
 .panel > .nf-err { margin: 6px 16px; }
 .pg-head p.pg-you { color: var(--text); font-size: 13px; margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--accent); }

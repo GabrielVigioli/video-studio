@@ -186,7 +186,7 @@ $('#page').addEventListener('click', async e => {
   if (k === 'post') return postDlg(st);
   if (k === 'link') return linkDlg(st);
   if (k === 'refresh') { b.disabled = true; return ytStats(st.ch.id, true); }
-  if (k === 'unlink' && confirm(I18N.t('Desvincular este vídeo do episódio? O vídeo continua no YouTube.'))) { await post('/api/yt/link', { ch: st.ch.id, slug: st.ep, url: '' }); await refresh(); ytPaint(); }
+  if (k === 'unlink' && await ask(I18N.t('Desvincular este vídeo do episódio? O vídeo continua no YouTube.'), { yes: I18N.t('Desvincular') })) { await post('/api/yt/link', { ch: st.ch.id, slug: st.ep, url: '' }); await refresh(); ytPaint(); }
 });
 
 // ---------- the queue of topics: the channel starts the next one by itself when it is free ----------
@@ -224,7 +224,7 @@ function qBox(box, ch, onq) {  // the list with ↑ and ✕ plus an add box; the
 // ---------- Episodes page: YouTube account, queue, export ----------
 const tools = document.createElement('div');
 tools.id = 'ep-tools'; tools.className = 'ep-tools';
-$('#episodes .ch-main').prepend(tools);  // the top of the channel home: a settings bar, then the queue
+$('#guided').after(tools);  // the queue stays below the first-video form, above existing episodes
 let toolsQ = null;  // the channel home's queue box
 function paintTools() {
   const ch = DATA.channels.find(c => c.id === cur);
@@ -235,6 +235,7 @@ function paintTools() {
     tools.dataset.ch = ch.id;
     tools.innerHTML = `<div class="ch-bar"><span>Automação <button class="pick" data-tool="mode" title="Quanto o Claude faz sozinho neste canal"></button></span>
         <span>YouTube <button class="pick" data-tool="yt"></button></span>
+        <button class="link" data-tool="ai" title="Escolha a IA do chat e conecte o ChatGPT ou o Gemini">IA e contas</button>
         <button class="link" data-tool="hunt" title="Abre a página Ideias: vídeos do nicho que fizeram muito mais views que a média do próprio canal">Caçar ideias</button>
         <span class="ch-more">${moreMenu('chbar', mItem('data-tool="export" title="Cria um pacote .zip deste canal (skill + engine, sem episódios) que outra pessoa importa em Novo canal › Importar um canal pronto"', 'Exportar canal')
           + '<hr>' + mItem('data-tool="del"', 'Excluir canal', 'danger'))}</span></div>
@@ -251,6 +252,7 @@ tools.addEventListener('click', async e => {
   const ch = DATA.channels.find(c => c.id === cur);
   if (b.dataset.tool === 'yt') setupDlg(ch);
   if (b.dataset.tool === 'mode') modeDlg(ch);
+  if (b.dataset.tool === 'ai') ChannelSettings.open(ch.id);
   if (b.dataset.tool === 'del') return delChannel(ch);
   if (b.dataset.tool === 'hunt') { store.set('ss.ideas.ch', ch.id); show('ideas'); }
   if (b.dataset.tool === 'export') {
@@ -258,15 +260,15 @@ tools.addEventListener('click', async e => {
     const r = await post('/api/engine_export', { ch: ch.id, reveal: true }).catch(() => null), j = r && await r.json().catch(() => ({}));
     b.disabled = false;
     const warn = r?.ok && j.warnings?.length ? '\n\n' + I18N.t('Antes de mandar, confira:') + '\n• ' + j.warnings.join('\n• ') : '';
-    alert(I18N.t(r?.ok ? `Engine exportado: ${j.path} (${j.files} arquivos). Mande esse .zip para quem vai importar.` : `Não exportou: ${j?.error || 'sem resposta do app'}.`) + warn);
+    tell(I18N.t(r?.ok ? `Engine exportado: ${j.path} (${j.files} arquivos). Mande esse .zip para quem vai importar.` : `Não exportou: ${j?.error || 'sem resposta do app'}.`) + warn);
   }
 });
 // ---------- automation per channel: Revisão / Misto / Automático ----------
 const MODE_L = { review: 'Revisão', mixed: 'Misto', auto: 'Automático' };
 const MODE_D = {
   review: 'Você aprova o roteiro e o teste v2, e posta quando quiser. Como sempre foi.',
-  mixed: 'Você aprova só o roteiro. O Claude faz o resto sozinho (testes, final, entrega) e o app posta agendado.',
-  auto: 'Ninguém espera você: o Claude escolhe o ângulo, aprova as próprias etapas depois das checagens e o app posta agendado. Use a fila de temas.',
+  mixed: 'Você aprova só o roteiro. O Claude faz o resto sozinho (testes, final, entrega) e o app posta agendado. Comandos no PC rodam sem perguntar, menos apagar, enviar por git e desligar.',
+  auto: 'Ninguém espera você: o Claude escolhe o ângulo, aprova as próprias etapas depois das checagens e o app posta agendado. Use a fila de temas. Comandos no PC rodam sem perguntar, menos apagar, enviar por git e desligar.',
 };
 function modeDlg(ch) {
   const m = ch.mode || { mode: 'review', times: ['18:00'] };
@@ -485,29 +487,91 @@ const TOOL_L = {  // name, what it does, button, official page
   ffmpeg: ['FFmpeg', 'Corta, junta e mostra os vídeos e as miniaturas.', 'Instalar', 'https://www.gyan.dev/ffmpeg/builds/'],
   ytdlp: ['yt-dlp (opcional)', 'Baixa vídeos de referência quando você cola um link no chat.', 'Instalar', 'https://github.com/yt-dlp/yt-dlp#installation'],
 };
-let SETUP = null, setupPoll = 0;
-const setupMiss = s => s.tools.filter(t => t.need && !t.ok).length + s.channels.reduce((a, c) => a + c.programs.filter(p => !p.ok).length + c.keys.filter(k => !k.ok).length, 0);
-async function setupCheck(open = false, fresh = false) {  // boot: the red dot, and the page itself when something is missing
-  try { SETUP = await (await fetch('/api/setup' + (fresh ? '?fresh=1' : ''))).json(); } catch { return; }
+let SETUP = null, setupPoll = 0, setupSeq = 0, setupBusy = false, setupErr = false;  // setupErr: the last check failed; SETUP keeps the last good answer
+let brandDone = false;  // some brand exported a video: /api/state lists only delivered episodes, a brand's exports come from /api/brands
+let touched = false;  // the user already did something: a late answer at boot must not change the page under them
+for (const ev of ['pointerdown', 'keydown', 'click']) addEventListener(ev, () => { touched = true; }, { capture: true, once: true });
+// Claude Code and its login are needed only by the channels and brands that use Claude. saved: /api/providers, for the boot check
+const SETUP_CLAUDE = ['claude', 'login'], SETUP_NATIVE = ['codex', 'gemini_cli'];
+const setupNative = (ids = DATA.channels.map(c => c.id), saved = null) => ids.length > 0
+  && ids.every(id => SETUP_NATIVE.includes(saved?.channels?.[id]?.provider ?? window.studioProvider?.(id)));
+const setupNeeds = (t, ids, saved) => t.need && !(SETUP_CLAUDE.includes(t.id) && setupNative(ids, saved));
+const setupMiss = s => s.tools.filter(t => setupNeeds(t) && !t.ok).length + s.channels.reduce((a, c) => a + c.programs.filter(p => !p.ok).length + c.keys.filter(k => !k.ok).length, 0);
+const setupGet = url => fetch(url, { signal: AbortSignal.timeout?.(45000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+// boot (open): the red dot, and the page itself when something is missing. With no channel yet the welcome page stays and says what is missing.
+async function setupCheck(open = false, fresh = false) {
+  const n = ++setupSeq, from = cur;
+  setupBusy = true; welSetup();
+  const [s, b, ai] = await Promise.all([setupGet('/api/setup' + (fresh ? '?fresh=1' : '')),
+    cur === 'setup' && DATA.channels.some(c => c.kind === 'brand') ? setupGet('/api/brands') : null,
+    open && DATA.channels.length ? setupGet('/api/providers') : null]);
+  if (n !== setupSeq) return;  // a newer check answers
+  setupBusy = false; setupErr = !s?.tools;
+  if (!setupErr) SETUP = { fixes: {}, channels: [], ...s };
+  refreshEngineChecks();
+  if (b?.brands) brandDone = b.brands.some(x => x.videos?.some(v => v.state === 'exported'));
+  setupBadge(); welSetup();
+  clearTimeout(setupPoll);  // while a step runs, or the login window waits, the page asks again
+  const wait = SETUP && (Object.values(SETUP.fixes).some(f => f.state === 'running') || SETUP.fixes.login?.state === 'ok' && !SETUP.tools.find(t => t.id === 'login')?.ok);
+  if (wait) setupPoll = setTimeout(() => (cur === 'setup' || !DATA.channels.length || checksOnScreen()) && setupCheck(false, true), 4000);
+  // on a page of no channel, every project counts; a missing Claude alone never opens this page over a project that uses another AI
+  const here = DATA.channels.some(c => c.id === cur) ? [cur] : undefined;
+  const block = SETUP && !SETUP.ok && SETUP.tools.some(t => setupNeeds(t, here, ai) && !t.ok);
+  const firstVideo = tab === 'episodes' && !$('#guided').hidden && DATA.channels.some(c => c.id === cur);
+  if (open && block && !firstVideo && DATA.channels.length && !touched && cur === from && !document.querySelector('dialog[open]')) show('setup');
+  else if (cur === 'setup') setupDraw();
+}
+// the Marketplace cards and the first-video page install from their own button, so they follow the install too
+const checksOnScreen = () => [...document.querySelectorAll('.engine-check')].some(b => b.offsetParent);
+async function runFixes(steps) {  // the server queues them: one installer runs at a time
+  for (const step of steps) {
+    const r = await post('/api/setup/fix', { step }).catch(() => null);
+    if (!r?.ok) return false;
+  }
+  setupCheck(false, steps.includes('login'));
+  return true;
+}
+function setupBadge() {
+  if (!SETUP) return;
   const miss = setupMiss(SETUP);
   $('#setup-badge').className = 'badge' + (miss ? ' wait' : ''); $('#setup-badge').textContent = miss || '';
   $('#setup-badge').title = miss ? I18N.t(`${miss} coisa${miss > 1 ? 's' : ''} faltando neste PC`) : '';
-  if (open && !SETUP.ok) show('setup');
-  else if (cur === 'setup') setupDraw();
 }
+window.addEventListener('studio-provider', () => { setupBadge(); welSetup(); if (cur === 'setup') setupDraw(); });  // another AI needs other programs
+function welSetup() {  // the welcome page's line: what is missing on this PC, and the way to fix it
+  const s = SETUP, box = $('#wel-status'), checking = !s && (setupBusy || !setupErr);
+  const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };  // the same text again would be read out again
+  const lack = claude => s ? s.tools.filter(t => setupNeeds(t) && !t.ok && SETUP_CLAUDE.includes(t.id) === claude).map(t => I18N.t(TOOL_L[t.id]?.[0] || t.id)).join(', ') : '';
+  const names = lack(false), forClaude = lack(true), claudeLine = forClaude && `${I18N.t('Para usar o Claude, falta:')} ${forClaude}.`;
+  const state = checking ? 'wait' : s?.ok ? 'done' : 'miss';
+  box.className = 'wel-status ' + state;
+  box.querySelector('.s-ic').innerHTML = state === 'done' ? ICON_OK : ICON_MISS;
+  set($('#wel-status-t'), checking ? I18N.t('Verificando este PC…') : !s ? I18N.t('Não deu para verificar este PC.')
+    : s.ok ? I18N.t('Este PC está pronto para fazer vídeos') : names ? `${I18N.t('Falta para criar vídeos:')} ${names}.` : claudeLine || I18N.t('Este PC ainda precisa de ajustes.'));
+  set($('#wel-status-s'), s && setupErr ? I18N.t('A última verificação falhou.') : state === 'miss'
+    ? [names && claudeLine, claudeLine && I18N.t('Com o ChatGPT ou o Gemini, o Claude não é obrigatório.'), I18N.t('Você já pode explorar esta página.')].filter(Boolean).join(' ') : '');
+  $('#wel-setup').hidden = !!s?.ok;
+  $('#wel-recheck').hidden = !setupErr; $('#wel-recheck').disabled = setupBusy;
+}
+$('#wel-setup').onclick = () => { show('setup'); $('#setup-welcome')?.focus({ preventScroll: true }); };
+$('#wel-recheck').onclick = async () => {
+  await setupCheck(false, true);
+  if (document.activeElement === document.body) $($('#wel-recheck').hidden ? '#wel-setup' : '#wel-recheck').focus({ preventScroll: true });  // disabling the button dropped the focus
+};
 const ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ICON_MISS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v6M12 16.5v.5"/></svg>';
 // API keys by what they do; the variable name stays below in mono. ponytail: unknown keys show the variable name only
 const KEY_L = { ELEVENLABS_API_KEY: 'ElevenLabs, a voz final', FRED_API_KEY: 'FRED, dados da economia', PIXABAY_API_KEY: 'Pixabay, imagens e vídeos', PEXELS_API_KEY: 'Pexels, vídeos' };
 const keyName = n => KEY_L[n] ? `${I18N.t(KEY_L[n])}<code class="setup-var">${esc(n)}</code>` : `<code>${esc(n)}</code>`;
-const setupLine = (ok, name, desc, act = '', help = '') => `<li class="${ok ? 'done' : 'miss'}"><span class="s-ic">${ok ? ICON_OK : ICON_MISS}</span>
+// step: the number of a first step still to do; it is not an error, so no red mark
+const setupLine = (ok, name, desc, act = '', help = '', opt = false, step = 0) => `<li class="${ok ? 'done' : opt || step ? 'opt' : 'miss'}"><span class="s-ic">${ok ? ICON_OK : step || ICON_MISS}</span>
   <span class="setup-txt"><strong>${name}</strong><small>${desc}</small>${help}</span>${act ? `<span class="setup-act">${act}</span>` : ''}</li>`;
 // the steps under a red program: install it here, get it from its site, read the channel's README, then check again
 function howTo(s, { fix = '', url = '', readme = '', hint = '', label = 'Instalar' }) {
   const f = s.fixes[fix] || {}, run = f.state === 'running';
   const steps = [
     !fix && hint && `<li><span>${I18N.t('Rode no Terminal:')}</span><code class="setup-var">${esc(hint)}</code></li>`,
-    fix && `<li><span>${I18N.t(fix === 'login' ? 'Abra o login do Claude neste PC.' : 'Instale por aqui: o app usa o winget, o instalador do Windows.')}</span>
+    fix && `<li><span>${I18N.t(fix === 'login' ? 'Abra o login do Claude neste PC.' : fix.startsWith('pip:') ? 'Instale por aqui: o app baixa os pacotes do Python para a sua conta neste PC.' : 'Instale por aqui: o app usa o winget, o instalador do Windows.')}</span>
       ${run ? `<span class="setup-run">${I18N.t(fix === 'login' ? 'Abrindo o login…' : 'Instalando… pode levar alguns minutos')}</span>`
         : `<button class="primary small" data-fix="${esc(fix)}">${I18N.t(f.state === 'fail' ? 'Tentar de novo' : label)}</button>`}
       ${f.state === 'fail' ? `<small class="nf-err">${esc(f.log || I18N.t('Não deu certo.'))}</small>` : ''}</li>`,
@@ -519,33 +583,60 @@ function howTo(s, { fix = '', url = '', readme = '', hint = '', label = 'Instala
   ].filter(Boolean);
   return `<div class="howto"><p>${I18N.t('Como resolver')}</p><ol>${steps.join('')}</ol></div>`;
 }
-function setupDraw() {
-  const s = SETUP, box = $('#setup'); if (!s) return;
-  const anyMp4 = DATA.channels.some(c => c.episodes.some(e => e.files.some(f => f.name.endsWith('.mp4'))));
-  const ytAny = DATA.channels.some(c => ytName(c.id));
+function setupDraw() {  // a redraw keeps the focus and a key being typed
+  const box = $('#setup'), at = box.contains(document.activeElement) ? document.activeElement : null;
+  const keyIn = k => `.setup-key[data-key="${CSS.escape(k)}"] input`;
+  const sel = at && (at.id ? '#' + at.id : at.name === 'v' ? keyIn(at.form.dataset.key)
+    : ['go', 'fix', 'unkey', 'readme'].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`)[0]);
+  const typed = [...box.querySelectorAll('.setup-key input')].filter(i => i.value).map(i => [i.form.dataset.key, i.value]);
+  box.innerHTML = setupHtml(SETUP);
+  for (const [k, v] of typed) { const i = box.querySelector(keyIn(k)); if (i) { i.value = v; i.closest('.setup-swap')?.setAttribute('open', ''); } }
+  if (sel) box.querySelector(sel)?.focus({ preventScroll: true });
+}
+// the AI accounts panel (chset.js): it needs no channel and no finished check
+const setupAi = () => `<section class="panel setup-ai"><span class="setup-txt"><strong>${I18N.t('ChatGPT e Gemini neste PC')}</strong><small>${I18N.t('Conecte a sua conta para usar o ChatGPT · Codex ou o Gemini CLI no chat do app. Depois, escolha a IA nos ajustes de cada canal ou marca. Opcional.')}</small></span>
+  <button type="button" class="small" id="setup-ai" aria-haspopup="dialog">${I18N.t('Contas de IA')}</button></section>`;
+function setupHtml(s) {
+  const back = DATA.channels.length ? '' : `<button type="button" id="setup-welcome" class="ghost small"><span aria-hidden="true">←</span> <span>${I18N.t('Voltar ao início')}</span></button>`;
+  if (!s) {  // no answer yet, or the check failed before any answer
+    const bad = setupErr && !setupBusy;
+    return `<div class="setup">${back}<div class="setup-sum ${bad ? 'miss' : 'wait'}"><span class="s-ic">${ICON_MISS}</span>
+      <span class="setup-txt" role="status"><strong>${I18N.t(bad ? 'Não deu para verificar este PC.' : 'Verificando este PC…')}</strong>${bad ? `<small>${I18N.t('O app não respondeu. Tente de novo.')}</small>` : ''}</span>
+      <button class="small" data-go="recheck"${bad ? '' : ' disabled'}>${I18N.t('Verificar de novo')}</button></div>${setupAi()}</div>`;
+  }
+  const made = brandDone || DATA.channels.some(c => c.episodes.some(e => e.files.some(f => f.name.endsWith('.mp4'))));
+  const p = DATA.channels[0], brand = p?.kind === 'brand';  // the first project of the sidebar: the step speaks its language
+  const ytChs = DATA.channels.filter(c => c.kind !== 'brand'), ytAny = ytChs.some(c => ytName(c.id));  // brands make Instagram videos: no YouTube
+  const native = setupNative(), noClaude = s.tools.some(t => SETUP_CLAUDE.includes(t.id) && !t.ok);  // the Codex and Gemini logins are not checked here, so never called ready
   const first = [
-    [s.ok, 'Programas e login prontos', 'A lista abaixo fica toda verde.'],
-    [DATA.channels.length > 0, 'Um canal no app', 'Comece pelo canal de exemplo: ele faz um vídeo simples só com o que já está neste PC.',
-      DATA.channels.length ? '' : `<button class="primary small" data-go="example">${I18N.t('Instalar o exemplo')}</button><button class="small" data-go="newch">${I18N.t('Criar canal')}</button>`],
-    [anyMp4, 'O primeiro vídeo', 'No canal, clique em + Novo episódio e escreva um tema. O Claude escreve o roteiro e para esperando o seu OK. Depois vêm voz, teste e final.',
-      !anyMp4 && DATA.channels.length ? `<button class="small" data-go="ch">${I18N.t('Abrir o canal')}</button>` : ''],
-    [ytAny, 'YouTube conectado (opcional)', 'Para postar e agendar direto do app e ver os números de cada vídeo.',
-      !ytAny && DATA.channels.length ? `<button class="small" data-go="yt">${I18N.t('Conectar')}</button>` : ''],
+    [s.ok || native && !s.tools.some(t => setupNeeds(t) && !t.ok), native ? 'Programas do app prontos' : 'Programas e login prontos',
+      native ? 'O Claude é opcional: seus canais e marcas usam outra IA.' : 'A lista abaixo fica toda verde.'],
+    [!!p, 'Um canal ou marca no app', 'Comece pelo canal de exemplo: ele faz um vídeo simples só com o que já está neste PC.',
+      p ? '' : `<button class="primary small" data-go="example">${I18N.t('Instalar o exemplo')}</button><button class="small" data-go="newch">${I18N.t('Criar canal')}</button><button class="small" data-go="newbrand">${I18N.t('Nova marca')}</button>`],
+    [made, brand ? 'O primeiro vídeo da marca' : 'O primeiro vídeo', brand ? 'Na marca, clique em Novo vídeo e conte a ideia. A IA monta, você ajusta e exporta.'
+      : 'No canal, clique em + Novo episódio e escreva um tema. A IA escreve o roteiro e para esperando o seu OK. Depois vêm voz, teste e final.',
+      !made && p ? `<button class="small" data-go="ch" data-project="${esc(p.id)}">${I18N.t(brand ? 'Abrir a marca' : 'Abrir o canal')}</button>` : ''],
   ];
+  // optional, so outside the count
+  const ytLine = p && !ytChs.length ? '' : setupLine(ytAny, I18N.t('YouTube conectado (opcional)'), I18N.t('Para postar e agendar direto do app e ver os números de cada vídeo.'),
+    !ytAny && ytChs.length ? `<button class="small" data-go="yt" data-project="${esc(ytChs[0].id)}">${I18N.t('Conectar')}</button>` : '', '', true, 4);
   const miss = setupMiss(s), nFirst = first.filter(x => x[0]).length;
   const toolDesc = t => I18N.t(t.id === 'login' && t.ok && t.who ? `Conectado como ${t.who}.` : TOOL_L[t.id][1]);
   const chMiss = c => c.programs.filter(p => !p.ok).length + c.keys.filter(k => !k.ok).length;
-  box.innerHTML = `<div class="setup">
+  return `<div class="setup">${back}
     <div class="setup-sum ${miss ? 'miss' : 'done'}"><span class="s-ic">${miss ? ICON_MISS : ICON_OK}</span>
-      <span class="setup-txt"><strong>${I18N.t(miss ? `${miss} coisa${miss > 1 ? 's' : ''} faltando neste PC` : 'Este PC está pronto para fazer vídeos')}</strong>
-      <small>${I18N.t(miss ? 'Cada item em vermelho mostra como resolver, passo a passo.' : 'Programas, login e chaves de todos os canais estão no lugar.')}</small></span>
+      <span class="setup-txt"><strong>${I18N.t(miss ? `${miss} coisa${miss > 1 ? 's' : ''} faltando neste PC` : native ? 'Programas do app prontos' : 'Este PC está pronto para fazer vídeos')}</strong>
+      <small>${I18N.t(miss ? 'Cada item em vermelho mostra como resolver, passo a passo.' : native ? 'Confira em Contas de IA se o Codex ou o Gemini CLI está instalado e conectado.' :'Programas, login e chaves de todos os canais estão no lugar.')}</small></span>
       <button class="small" data-go="recheck">${I18N.t('Verificar de novo')}</button></div>
+    ${setupErr ? `<p class="nf-err" role="alert">${I18N.t('A última verificação falhou.')}</p>` : ''}
     ${s.winget ? '' : `<p class="nf-err">${I18N.t('Falta o winget (o instalador do Windows). Instale "App Installer" pela Microsoft Store e volte aqui.')}</p>`}
     <details class="panel"${nFirst < first.length ? ' open' : ''}><summary><h3>${I18N.t(nFirst < first.length ? 'Primeiros passos' : 'Primeiros passos concluídos')}<span class="count${nFirst < first.length ? '' : ' done'}">${I18N.t(`${nFirst} de ${first.length}`)}</span></h3></summary>
-      <ol class="setup-list">${first.map(([ok, n, d, a]) => setupLine(ok, I18N.t(n), I18N.t(d), a)).join('')}</ol></details>
+      <ol class="setup-list">${first.map(([ok, n, d, a], i) => setupLine(ok, I18N.t(n), I18N.t(d), a, '', false, i + 1)).join('')}${ytLine}</ol></details>
     <section class="panel"><h3>${I18N.t('Programas deste PC')}</h3>
+      ${noClaude ? `<p class="nf-help">${I18N.t('O Claude Code e o login só são necessários para canais e marcas que usam o Claude. ChatGPT e Gemini se conectam em Contas de IA.')}</p>` : ''}
       <ul class="setup-list">${s.tools.map(t => setupLine(t.ok, I18N.t(TOOL_L[t.id][0]), esc(toolDesc(t)), '',
-        t.ok ? '' : howTo(s, { fix: t.fix, url: TOOL_L[t.id][3], hint: t.hint, label: TOOL_L[t.id][2] }))).join('')}</ul></section>
+        t.ok ? '' : howTo(s, { fix: t.fix, url: TOOL_L[t.id][3], hint: t.hint, label: TOOL_L[t.id][2] }), !setupNeeds(t))).join('')}</ul></section>
+    ${setupAi()}
     ${s.channels.length ? `<h2 class="setup-h">${I18N.t('Por canal')}</h2><p class="setup-sub">${I18N.t('O que cada canal usa além do app: programas próprios e chaves de API.')}</p>` : ''}
     ${s.channels.map(c => `<details class="panel" data-ch="${esc(c.id)}"${chMiss(c) ? ' open' : ''}><summary><h3>${esc(c.name)}<span class="count ${chMiss(c) ? 'miss' : 'done'}">${I18N.t(chMiss(c) ? `${chMiss(c)} faltando` : 'Tudo certo')}</span></h3></summary><ul class="setup-list">
       ${c.programs.filter(p => !(p.ok && /^ff(mpeg|probe)(\.exe)?$/i.test(p.name))).map(p => setupLine(p.ok, esc(p.name), p.ok ? (p.at ? I18N.t(`Instalado em ${p.at}.`) : I18N.t('Instalado.')) : I18N.t('Este canal usa esse programa e ele não foi achado neste PC.'), '',
@@ -554,21 +645,49 @@ function setupDraw() {
         (k.ok ? `<details class="setup-swap"><summary>${I18N.t('Trocar')}</summary>` : '') + `<form class="setup-key" data-key="${esc(k.name)}"><input type="password" name="v" autocomplete="off" placeholder="${esc(I18N.t(k.ok ? 'Nova chave' : 'Cole a chave'))}" aria-label="${esc(k.name)}">
           <button class="${k.ok ? '' : 'primary '}small">${I18N.t('Salvar')}</button>${k.saved ? `<button type="button" class="ghost small" data-unkey="${esc(k.name)}">${I18N.t('Apagar')}</button>` : ''}</form>` + (k.ok ? '</details>' : ''))).join('')}
       </ul></details>`).join('')}
+    ${setupAbout()}
     <p class="nf-err setup-err" role="alert"></p></div>`;
-  clearTimeout(setupPoll);  // while a step runs, or the login window waits, the page asks again
-  const busy = Object.values(s.fixes).some(f => f.state === 'running') || s.fixes.login?.state === 'ok' && !s.tools.find(t => t.id === 'login').ok;
-  if (busy) setupPoll = setTimeout(() => cur === 'setup' && setupCheck(false, true), 4000);
+}
+function setupAbout() {
+  const v = window.NEW_VERSION;
+  return `<section class="panel"><h3>${I18N.t('Sobre o app')}</h3><ul class="setup-list">
+    <li><span class="setup-txt"><strong>Video Studio ${esc(DATA.version)}</strong><small>${I18N.t(v ? `A versão ${v.version} já saiu. Instale por cima: seus canais e vídeos ficam.` : 'O app avisa quando sair uma versão nova.')}</small></span>
+      ${v ? `<span class="setup-act"><a class="btn primary small" href="${esc(v.page)}" target="_blank" rel="noopener">${I18N.t('Baixar')}</a></span>` : ''}</li>
+    <li><span class="setup-txt"><strong>${I18N.t('Precisa de ajuda?')}</strong><small>${I18N.t('Copie o diagnóstico e cole na sua mensagem. Ele tem versões, programas e últimos erros, sem chaves nem e-mail. Pode citar o nome de um episódio: leia antes de enviar.')}</small><small class="diag-note" role="status"></small></span>
+      <span class="setup-act"><button class="small" data-go="diagnostic">${I18N.t('Copiar diagnóstico')}</button></span></li></ul></section>`;
+}
+async function copyDiagnostic(button) {
+  const note = $('#setup .diag-note');
+  button.disabled = true;
+  try {
+    const { text } = await (await fetch('/api/diagnostic')).json();
+    await navigator.clipboard.writeText(text);
+    note.textContent = I18N.t('Copiado. Leia antes de enviar.');
+  } catch { note.textContent = I18N.t('Não consegui copiar. Tente de novo.'); }
+  button.disabled = false;
 }
 $('#setup').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  const go = b.dataset.go, ch = DATA.channels.find(c => c.id === cur) || DATA.channels[0];
+  const go = b.dataset.go, ch = DATA.channels.find(c => c.id === b.dataset.project);
+  if (b.id === 'setup-ai') return ChannelSettings.open('');
+  if (b.id === 'setup-welcome') { show('entregas'); $('#wel-setup').focus({ preventScroll: true }); return setupCheck(); }
   if (go === 'example') $('#wel-example').click();
+  if (go === 'diagnostic') return copyDiagnostic(b);
   if (go === 'newch') $('#new-ch').click();
-  if (go === 'ch') show(ch.id);
-  if (go === 'yt') setupDlg(ch);
-  if (go === 'recheck') { b.disabled = true; await setupCheck(false, true); }
+  if (go === 'newbrand') $('#new-brand').click();
+  if (go === 'ch' && ch) show(ch.id);
+  if (go === 'yt' && ch) setupDlg(ch);
+  if (go === 'recheck') {
+    b.disabled = true;
+    try { await setupCheck(false, true); } finally { b.disabled = false; }
+    if (cur === 'setup' && document.activeElement === document.body) $('#setup [data-go=recheck]')?.focus({ preventScroll: true });  // disabling it dropped the focus
+  }
   if (b.dataset.readme) post('/api/setup/readme', { ch: b.dataset.readme });
-  if (b.dataset.fix) { b.disabled = true; await post('/api/setup/fix', { step: b.dataset.fix }); setupCheck(false, b.dataset.fix === 'login'); }
+  if (b.dataset.fix) {
+    b.disabled = true;
+    if (await runFixes([b.dataset.fix])) return;
+    b.disabled = false; const p = $('#setup .setup-err'); if (p) p.textContent = I18N.t('Não deu certo.');
+  }
   if (b.dataset.unkey) { await post('/api/setup/key', { name: b.dataset.unkey, value: '' }); setupCheck(); }
 });
 $('#setup').addEventListener('submit', async e => {
@@ -576,10 +695,107 @@ $('#setup').addEventListener('submit', async e => {
   const f = e.target.closest('.setup-key'), v = f.v.value.trim(); if (!v) return;
   const r = await post('/api/setup/key', { name: f.dataset.key, value: v }).catch(() => null);
   if (!r?.ok) return $('#setup .setup-err').textContent = I18N.t('Não salvou a chave.');
+  f.v.value = '';  // saved: the redraw must not bring it back
   setupCheck();
 });
+// Same check on the install card and in the channel. Never infer AI login from the PC check.
+let engineAccounts, engineProbe;
+const checkLabel = (pt, en, es) => ({pt, en, es})[I18N.lang] || en;
+function refreshEngineChecks() {
+  document.querySelectorAll('.engine-check').forEach(updateEngineCheck);
+}
+function updateEngineCheck(box) {
+  const {channel, style} = box.dataset;
+  const ch = DATA.channels.find(c => c.id === channel);
+  const s = SETUP?.styles?.[style] || (ch && Object.values(SETUP?.styles || {}).find(x => x.skill === ch.skill));
+  const pc = box.querySelector('.ec-pc'), account = box.querySelector('.ec-ai');
+  const tr = checkLabel;
+  updateEngineInstall(box, setupErr ? null : s);
+  if (!s || setupErr) {
+    pc.textContent = setupBusy || (!SETUP && !setupErr) ? tr('Verificando PC…', 'Checking PC…', 'Comprobando PC…') : tr('Verificar PC', 'Check PC', 'Comprobar PC');
+    pc.onclick = () => setupCheck(false, true);
+  } else {
+    const names = {blender: 'Blender', msedge: 'Edge', ffprobe: 'FFmpeg', ffmpeg: 'FFmpeg'};
+    const missing = [...new Set(s.missing.map(p => names[p] || p))];
+    if (s.packages.length) missing.push('Python (' + s.packages.length + ')');
+    const note = box.querySelector('.ec-note');
+    pc.classList.toggle('ec-ok', !missing.length);
+    pc.textContent = missing.length ? tr('Falta ', 'Missing ', 'Falta ') + missing.join(', ') : '✓ ' + tr('Programas detectados', 'Tools detected', 'Programas detectados');
+    const need = ['in_this_town','explained3d'].includes(style) ? 'Blender' : style === 'tooncapers' ? 'Python' : 'Edge';
+    note.textContent = [style && need + ' · FFmpeg', ...s.packages].filter(Boolean).join(' · ');
+    pc.title = note.textContent;
+    pc.onclick = () => {
+      if (ch && missing.length) {
+        show('setup');
+        const scroll = () => {
+          const row = document.querySelector('#setup details[data-ch="' + CSS.escape(ch.id) + '"]');
+          if (row) { row.open = true; row.scrollIntoView({block:'center'}); }
+        };
+        requestAnimationFrame(scroll);
+      } else if (note.textContent) {
+        note.hidden = !note.hidden;
+        pc.setAttribute('aria-expanded', String(!note.hidden));
+      } else setupCheck(false, true);
+    };
+  }
+  if (!ch) return;
+  const provider = provOf(channel), active = PROV.providers[provider];
+  let status = 'unknown';
+  if (isNative(provider)) {
+    if (!engineProbe && engineAccounts === undefined) {
+      engineProbe = setupGet('/api/ai_accounts').then(r => {
+        if (engineAccounts === undefined) engineAccounts = r?.accounts || {};
+        engineProbe = null;
+        refreshEngineChecks();
+      });
+    }
+    const a = engineAccounts?.[provider === 'gemini_cli' ? 'gemini' : 'codex'];
+    status = engineProbe ? 'wait' : !a ? 'unknown' : !a.installed ? 'missing' : a.status;
+  } else if (SETUP && !setupErr) {
+    const installed = id => SETUP.tools.find(t => t.id === id)?.ok;
+    status = installed('claude') === false ? 'missing' : active?.key ? (active.key_set ? 'key' : 'nokey')
+      : installed('login') === true ? 'connected' : installed('login') === false ? 'signed_out' : 'unknown';
+  }
+  const states = { connected: 'Conectado', missing: 'Não instalado', signed_out: 'Não conectado',
+    wait: 'Verificando…', unknown: 'Login não confirmado', key: tr('Chave salva', 'Key saved', 'Clave guardada'),
+    nokey: tr('Falta a chave', 'Missing key', 'Falta la clave') };
+  account.textContent = aiName(channel) + ' · ' + I18N.t(states[status] || states.unknown);
+  account.onclick = () => ChannelSettings.open(channel);
+  account.hidden = false;
+}
+// one button for everything the style still needs: Blender, FFmpeg and the Python packages
+function updateEngineInstall(box, style) {
+  const tr = checkLabel, button = box.querySelector('.ec-install'), error = box.querySelector('.ec-err');
+  const steps = style?.steps || [], fixes = steps.map(step => SETUP.fixes[step] || {});
+  const running = fixes.some(f => f.state === 'running'), failed = fixes.find(f => f.state === 'fail');
+  button.hidden = !steps.length;
+  button.disabled = running;
+  button.textContent = running ? tr('Instalando… pode levar alguns minutos', 'Installing… this can take a few minutes', 'Instalando… puede tardar unos minutos')
+    : failed ? tr('Tentar de novo', 'Try again', 'Intentar de nuevo') : tr('Instalar o que falta', 'Install what is missing', 'Instalar lo que falta');
+  const problem = failed && !running ? failed.log || I18N.t('Não deu certo.') : '';
+  if (error.textContent !== problem) error.textContent = problem;  // the same text again would be read out again
+  error.hidden = !problem;
+  button.onclick = async () => {
+    button.disabled = true;
+    if (await runFixes(steps)) return;
+    button.disabled = false; error.hidden = false; error.textContent = I18N.t('Não deu certo.');
+  };
+}
+window.engineReadiness = (ch, id = '') => {
+  const box = document.createElement('div');
+  box.className = 'engine-check no-i18n';
+  box.dataset.channel = ch?.id || '';
+  box.dataset.style = id;
+  box.innerHTML = '<button type="button" class="link ec-pc"></button><span class="ec-note" hidden></span><button type="button" class="link ec-ai" hidden aria-haspopup="dialog"></button>'
+    + '<button type="button" class="small ec-install" hidden></button><small class="nf-err ec-err" role="alert" hidden></small>';
+  updateEngineCheck(box);
+  return box;
+};
+window.addEventListener('studio-provider', refreshEngineChecks);
+window.addEventListener('studio-accounts', e => { engineAccounts = e.detail || {}; refreshEngineChecks(); });
 window.setupCheck = setupCheck;
-window.setupPaint = () => SETUP ? (setupDraw(), setupCheck()) : setupCheck();
+window.setupPaint = () => { const p = setupCheck(); setupDraw(); return p; };  // the last answer at once, then the new one
+welSetup();
 
 ytLoad();
 upLoad();

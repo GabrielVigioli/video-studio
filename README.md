@@ -20,7 +20,7 @@ You talk to Claude in a chat panel. Claude writes the script, makes the voice, a
 The app shows where each episode is, puts every file on screen, and stops at the points where your OK is needed.
 
 It is the **skeleton**: the app, its UI and the flow that turns references into a new channel.
-It ships with **one small example engine** and no others. Your channels bring their own (Blender, Remotion, ffmpeg, anything Claude Code can run), described in a Claude Code skill.
+It ships with **one small example engine**. Five ready-made styles are in the [Marketplace](https://videostudio-engines.pages.dev): one free per account, the others paid. Your channels bring their own (Blender, Remotion, ffmpeg, anything Claude Code can run), described in a Claude Code skill.
 
 > The interface speaks **English, Português and Español**. It starts in the language of your system; change it at the bottom of the sidebar, and Claude answers in it too.
 
@@ -38,6 +38,7 @@ To be clear about what you get:
 
 ## Highlights
 
+- **Marketplace.** See each ready-made style on video, get it from the store and double-click the `.ssengine` file to install it. The app checks the signature first.
 - **Channels, not projects.** Each series is a channel with its own skill, folder and episode list. Drag channels in the sidebar to put them in your order.
 - **Make a channel from references.** Paste YouTube links, local mp4s or a description. Claude studies the style, writes a style report for you to approve, then writes the channel's skill. No references? Open **My style** and pick the look by clicking: 30 presets, colors, font, caption and motion, shown live in a 9:16 frame.
 - **One Claude session per episode.** Headless `claude -p` runs in the background. Close the tab and come back; the conversation is kept. Open episodes of several channels in tabs.
@@ -48,7 +49,7 @@ To be clear about what you get:
 - **Ideas.** Search YouTube for videos in your niche that got far more views than their channel's average. Claude picks the 3 most worth making; queue the topics you like.
 - **Analyses.** Claude reads the YouTube numbers and the scripts, and says what to keep and what to change.
 - **Post to YouTube from the app.** Upload a delivered episode with its title, description, tags and thumbnail, now or scheduled. See its numbers on the episode, and each channel's analytics on its **Analytics** tab.
-- **Setup that fixes itself.** The **Setup** page checks the programs, the Claude login and each channel's keys, with a button for each missing piece.
+- **Setup that fixes itself.** The **Setup** page checks the programs, the Claude login and each channel's keys, with a button for each missing piece, the Python packages of a style included. **Copy diagnostic** gathers what a bug report needs, without keys or e-mail.
 - **Plan usage at a glance.** The 5-hour and weekly Claude limits are one click away in the sidebar.
 - **Permission requests in the app.** When Claude needs to run something outside its allow list, the request shows in the chat for you to accept or deny.
 - **Simple mode for brands.** For a business owner instead of a YouTube channel: **New brand** reads the brand's site and social links for its colors, font and logo; each video starts from a one-line brief and the owner's photos. Claude writes a layered project that the app plays live, the owner tweaks it by hand (text, photos, music, voice), and **Export** renders the mp4 for Reels, Stories, feed or YouTube. A free music pack, the brand's own ElevenLabs voice and phone sharing by QR code are built in.
@@ -159,7 +160,7 @@ To remove the app, use **Settings > Apps**; your channels and videos stay in the
 <details>
 <summary>Install by hand instead</summary>
 
-Install Python 3.12+ ([python.org](https://www.python.org/downloads/), tick **Add python.exe to PATH**), [Claude Code](https://claude.com/claude-code) (run `claude` once and log in), `winget install Gyan.FFmpeg` and `winget install yt-dlp.yt-dlp`. Then:
+Install Python 3.12+ ([python.org](https://www.python.org/downloads/), tick **Add python.exe to PATH**), [Claude Code](https://claude.com/claude-code) (run `claude` once and log in), `winget install Gyan.FFmpeg --source winget` and `winget install yt-dlp.yt-dlp --source winget`. Then:
 
 ```powershell
 git clone https://github.com/GabrielVigioli/video-studio.git
@@ -379,7 +380,7 @@ If `remote.json` has an [ntfy](https://ntfy.sh/) topic, the app sends an alert t
 ## Privacy
 
 Everything runs on your PC. The app talks to the local Claude Code CLI, which uses your own Claude account.
-It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget and GitHub, while the setup installs programs. The example engine draws everything on your PC; its optional Piper voice is downloaded from Hugging Face when you ask for it.
+It reaches other services only for what you turn on: Google, if you connect YouTube; ntfy.sh, if you set up phone alerts; winget, python.org and GitHub, while the setup installs programs. It also asks GitHub, at most every 6 hours, whether there is a new version, and the Marketplace page reads the prices from the style store. The example engine draws everything on your PC; its optional Piper voice is downloaded from Hugging Face when you ask for it.
 Your channels, episodes, keys and deliveries stay in folders that are kept out of git.
 
 ## License
