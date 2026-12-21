@@ -176,8 +176,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='vs_native_') as temp, sync_playwright() as pw:
         folder = Path(temp)
         browser = pw.chromium.launch(channel='msedge' if sys.platform == 'win32' else None)
-        for f in ROOT.glob('*.py'):
-            if f.name != 'my_channels.py': shutil.copy2(f, folder)
+        shutil.copy2(ROOT / 'app.py', folder)
+        shutil.copytree(ROOT / 'studio', folder / 'studio', ignore=shutil.ignore_patterns('my_channels.py', '__pycache__'))
         for d in ('ui', 'skills/brand-video', 'examples/starter'):
             shutil.copytree(ROOT / d, folder / d)
         shutil.copy2(ROOT / 'skills/catalog.json', folder / 'skills/catalog.json')

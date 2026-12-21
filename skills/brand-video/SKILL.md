@@ -1,6 +1,6 @@
 ---
 name: brand-video
-version: 7
+version: 8
 description: Use when making or changing a video for a business brand in Video Studio's simple mode (Instagram Reels, Stories, feed, or a long 16:9 YouTube video): a promo, a product, behind the scenes, a tip, an event, a testimonial, a lesson, an about-us film or anything else, from the owner's photos and a brief. Writes project.json (layers the app plays live and exports), never an mp4.
 ---
 
@@ -104,8 +104,8 @@ Every command below runs on its own (no question to the owner). Always pass the 
 and the video folder by its full path.
 
 ```
-python "<app>/render.py" music "<video folder>" alegre
-python "<app>/render.py" music "<video folder>" --use "<path from the list>"
+python "<app>/studio/render.py" music "<video folder>" alegre
+python "<app>/studio/render.py" music "<video folder>" --use "<path from the list>"
 ```
 
 The list holds tracks a business may post: the owner's library, a free pack the app downloads (Kevin MacLeod, CC BY:
@@ -118,9 +118,9 @@ owner for a song file in one short sentence, or leave the video without music an
 ## Voice
 
 ```
-python "<app>/render.py" voice "<video folder>"
-python "<app>/render.py" voices
-python "<app>/render.py" voice "<video folder>" <voice id>
+python "<app>/studio/render.py" voice "<video folder>"
+python "<app>/studio/render.py" voices
+python "<app>/studio/render.py" voice "<video folder>" <voice id>
 ```
 
 The brand's own voice is `voice` in `_marca/brand.json` (the owner picks it in Editar marca): with one, run `voice`
@@ -134,7 +134,7 @@ audio track `{"id": "voz", "kind": "audio"}` and lower the music under it (volum
 ## Cutout
 
 ```
-python "<app>/render.py" cutout "<video folder>" "<photo of the brand>"
+python "<app>/studio/render.py" cutout "<video folder>" "<photo of the brand>"
 ```
 
 Cuts the subject (a product, a dish, a person) out of a photo from the brand folder, on a clear background, and prints
@@ -145,7 +145,7 @@ back to the plain photo.
 ## Check before you say it is ready
 
 ```
-python "<app>/render.py" frame "<video folder>" 0.5 3 7 12
+python "<app>/studio/render.py" frame "<video folder>" 0.5 3 7 12
 ```
 
 Look at every PNG it prints (out/frames/). Fix any text that is cut, unreadable over the photo, or covering a face or the product. Check the hook frame first.

@@ -7,7 +7,7 @@ Each channel gets its own headless Claude Code session (`claude -p`, stream-json
 on the user's own login. Every permission request goes to the UI; nothing runs unapproved.
 A finished video is delivered in <episode>/entrega/; layouts without it are hardlinked into deliveries/<channel>/<slug>/.
 
-One topic per file. This one is the HTTP server and the start; it is the only one that is run, and no other
+One topic per file, in studio/. This one is the HTTP server and the start; it is the only one that is run, and no other
 module imports it (run as a script it is "__main__": an `import app` elsewhere would make a second copy).
   config.py      folders, the channels, prefs, API keys, the stages of an episode
   episodes.py    what an episode is on disk: stage, files, versions, deliveries, its YouTube post
@@ -27,7 +27,9 @@ Simple mode (business brands):
   project.py     a brand video's project.json: layers, edits, undo
   render.py      frames and the mp4 export of a project (Chromium + ffmpeg)
 """
-import config, analytics, automation, sessions, routes, routes_brand, pcsetup, support, system
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "studio"))  # first, so it wins over old copies next to app.py
+import config, analytics, automation, sessions, routes, routes_brand, pcsetup, support, system  # noqa: E402
 import urllib.request
 import hmac, ipaddress, json, mimetypes, os, re, shutil, socket, subprocess, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler

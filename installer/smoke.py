@@ -1,14 +1,14 @@
 """Fresh-PC smoke test: the app as the installer ships it, in a temp folder, with an empty home folder.
 
 Copies the tracked files (minus the author's own channel list, as the installer does), points USERPROFILE/HOME at an
-empty folder so no skill, key or login of this PC leaks in, then runs check.py, every test_*.py and boots the server once.
+empty folder so no skill, key or login of this PC leaks in, then runs tests/check.py, every tests/test_*.py and boots the server once.
 Run: python installer/smoke.py    (needs ffmpeg on PATH; Claude does not have to be logged in)
 The installer build runs it first and stops when it fails (installer/ShortsStudio.iss).
 """
 import json, os, re, shutil, subprocess, sys, tempfile, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP = {"my_channels.py"}  # installer/ShortsStudio.iss Excludes: the author's series stay on the author's PC
+SKIP = {"studio/my_channels.py"}  # installer/ShortsStudio.iss Excludes: the author's series stay on the author's PC
 
 BOOT = r"""
 import json, threading, urllib.request
@@ -26,7 +26,7 @@ print("BOOT_OK", "setup ok" if s["ok"] else "setup page opens: " + ", ".join(t["
 def main():
     files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
     # Keep local pre-release UI files and tests in scope before they are committed.
-    pending = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "--", "ui/", ":(top,glob)test_*.py"],
+    pending = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "--", "ui/", "studio/", "tests/"],
                              cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
     files.extend(pending)
     with tempfile.TemporaryDirectory(prefix="ss_smoke_") as tmp:
@@ -38,8 +38,8 @@ def main():
             shutil.copy2(os.path.join(ROOT, f), os.path.join(app_dir, f))
         env = {**os.environ, "USERPROFILE": home, "HOME": home, "SS_PORT": "0", "PYTHONDONTWRITEBYTECODE": "1"}
         for k in [k for k in env if k.endswith("_API_KEY")]: env.pop(k)  # keys of this PC are not on a new one
-        tests = sorted(f for f in files if re.fullmatch(r"test_\w+\.py", f))  # every test at the top level, a new one included
-        for step in (["check.py"], *([t] for t in tests), ["-c", BOOT]):
+        tests = sorted(f for f in files if re.fullmatch(r"tests/test_\w+\.py", f))  # every test, a new one included
+        for step in (["tests/check.py"], *([t] for t in tests), ["-c", BOOT]):
             p = subprocess.run([sys.executable, *step], cwd=app_dir, env=env, capture_output=True, text=True, errors="replace")
             out = (p.stdout + p.stderr).strip()
             print(f"--- {step[0]}: {'ok' if p.returncode == 0 else 'FAILED'}\n" + "\n".join(out.splitlines()[-4:]))

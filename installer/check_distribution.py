@@ -14,6 +14,10 @@ ISS = ROOT / "installer/ShortsStudio.iss"
 DISTS = ("site/dist", "site/cloudflare/dist")
 
 BLOCKED = r"""
+studio\my_channels.py
+tests\check.py
+tests\test_routes.py
+tools\make_icon.py
 site\index.html
 site\cloudflare\dist\index.html
 commerce\server.py
@@ -42,11 +46,11 @@ ui\sign.p12
 """.split()
 SHIPPED = r"""
 app.py
-channels.py
-engine_install.py
-engine_recovery.py
-engine_pack.py
-gallery_packs.py
+studio\channels.py
+studio\engine_install.py
+studio\engine_recovery.py
+studio\engine_pack.py
+studio\gallery_packs.py
 ui\index.html
 ui\gallery.js
 ui\market.js

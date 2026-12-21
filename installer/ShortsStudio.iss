@@ -4,7 +4,7 @@
 
 #define AppVer "1.4.0"
 
-; The app passes its own tests before it is packed: check.py, test_*.py and a first boot, on a clean copy of the tracked files.
+; The app passes its own tests before it is packed: tests\check.py, tests\test_*.py and a first boot, on a clean copy of the tracked files.
 ; To work on the installer alone: ISCC /DNoSmoke installer\ShortsStudio.iss
 #ifndef NoSmoke
   #if Exec("python", "installer\smoke.py", AddBackslash(SourcePath) + "..", 1, SW_HIDE) != 0
@@ -98,17 +98,51 @@ es.Launch=Abrir Video Studio
 
 [Files]
 Source: "..\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; \
-  Excludes: ".git\*,.gitignore,check.py,test_*.py,make_icon.py,docs\*,.superpowers\*,.github\*,installer\Output\*,videos\*,deliveries\*,entregas\*,logs\*,.claude\*,__pycache__\*,*.pyc,channels.json,prefs.json,HANDOFF.md,dar_permissoes.py,menos_perguntas.py,modo_auto.py,refinar_perguntas.py,mover_videos.ps1,keys.json,remote.json,youtube.json,instagram.json,exports\*,my_channels.py,research\*,.serena\*,installer\smoke.py,installer\check_distribution.py,site\*,commerce\*,.wrangler\*,viral_engines\*,node_modules\*,.dev.vars*,.env*,*.env,*.pem,*.key,*.pfx,*.p12,*.zip,*.ssengine,.channels-*.tmp,.engine-install*.json,.engine-install*.tmp,.studio.lock,.ss-install-*\*"
+  Excludes: ".git\*,.gitignore,\tests\*,\tools\*,docs\*,.superpowers\*,.github\*,installer\Output\*,videos\*,deliveries\*,entregas\*,logs\*,.claude\*,__pycache__\*,*.pyc,channels.json,prefs.json,HANDOFF.md,keys.json,remote.json,youtube.json,instagram.json,exports\*,my_channels.py,research\*,.serena\*,installer\smoke.py,installer\check_distribution.py,site\*,commerce\*,.wrangler\*,viral_engines\*,node_modules\*,.dev.vars*,.env*,*.env,*.pem,*.key,*.pfx,*.p12,*.zip,*.ssengine,.channels-*.tmp,.engine-install*.json,.engine-install*.tmp,.studio.lock,.ss-install-*\*"
 
 [Run]
 ; Opened through the 64-bit cmd, not by Setup itself: Setup is a 32-bit program, and a 32-bit program reads a shortcut to
 ; "C:\Program Files\Python3xx\pythonw.exe" as "C:\Program Files (x86)\...", which is not there ("ShellExecuteEx failed; code 3").
 Filename: "{sys}\cmd.exe"; Parameters: "/c start """" ""{userprograms}\Video Studio.lnk"""; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runhidden
 
+; 1.4.0 and older kept the modules next to app.py. By name, never *.py: a user's own file is not ours to delete.
+[InstallDelete]
+Type: files; Name: "{app}\ai_accounts.py"
+Type: files; Name: "{app}\analytics.py"
+Type: files; Name: "{app}\automation.py"
+Type: files; Name: "{app}\brands.py"
+Type: files; Name: "{app}\brandscan.py"
+Type: files; Name: "{app}\channels.py"
+Type: files; Name: "{app}\config.py"
+Type: files; Name: "{app}\connectors.py"
+Type: files; Name: "{app}\editor.py"
+Type: files; Name: "{app}\engine_install.py"
+Type: files; Name: "{app}\engine_pack.py"
+Type: files; Name: "{app}\engine_recovery.py"
+Type: files; Name: "{app}\episodes.py"
+Type: files; Name: "{app}\gallery_packs.py"
+Type: files; Name: "{app}\library.py"
+Type: files; Name: "{app}\native_chat.py"
+Type: files; Name: "{app}\native_protocols.py"
+Type: files; Name: "{app}\pcsetup.py"
+Type: files; Name: "{app}\project.py"
+Type: files; Name: "{app}\providers.py"
+Type: files; Name: "{app}\render.py"
+Type: files; Name: "{app}\routes.py"
+Type: files; Name: "{app}\routes_brand.py"
+Type: files; Name: "{app}\sessions.py"
+Type: files; Name: "{app}\share.py"
+Type: files; Name: "{app}\skills_store.py"
+Type: files; Name: "{app}\strips.py"
+Type: files; Name: "{app}\support.py"
+Type: files; Name: "{app}\system.py"
+Type: files; Name: "{app}\youtube.py"
+
 [UninstallDelete]
 Type: files; Name: "{userdesktop}\Video Studio.lnk"
 Type: files; Name: "{userprograms}\Video Studio.lnk"
 Type: filesandordirs; Name: "{app}\__pycache__"
+Type: filesandordirs; Name: "{app}\studio\__pycache__"
 
 [Registry]
 ; deps.ps1 writes these, because only it knows where Python is; here they are only taken out with the app
