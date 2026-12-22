@@ -136,6 +136,10 @@ function paintAi() {
   const m = p === 'claude' ? own : PROV.channels[cur].model || said || '';
   $('#model').value = modelOption(own);
   $('#ai-model').textContent = m || I18N.t('Padrão da sua conta');
+  const chip = $('#chat-model');  // the model in use, beside the name; it opens the options, where it can be changed
+  chip.textContent = p === 'claude' ? $('#model').selectedOptions[0].text : m;
+  chip.hidden = !chip.textContent;
+  chip.title = `${I18N.t('Modelo')}: ${chip.textContent}`; chip.setAttribute('aria-label', chip.title);
   $('#chat-name').textContent = aiName(cur); $('#chat-name').title = m ? `${aiName(cur)}, ${m}` : aiName(cur);
   newEpTitle();
 }
@@ -609,6 +613,7 @@ const H = {
   // the new episode's conversation made its folder: it is that episode's now (the dispatcher moved it to the new key)
   episode(st, e) {
     if (store.get('ss.ep.' + st.ch.id) === '') store.set('ss.ep.' + st.ch.id, e.slug);
+    if (store.get('ss.lastep.' + st.ch.id, '') === '') store.set('ss.lastep.' + st.ch.id, e.slug);  // the Episódios tab comes back to this chat, not to an empty new one
     if (OPEN.has(st.key)) { const a = [...OPEN].map(x => x === st.key ? e.k : x); OPEN.clear(); a.forEach(x => OPEN.add(x)); keepOpen(); }
     if (TP[st.key]) { TP[e.k] = TP[st.key]; delete TP[st.key]; store.set('ss.tabpg', TP); }
     st.ep = e.slug; st.key = e.k;
@@ -1011,7 +1016,7 @@ document.addEventListener('beforetoggle', e => {
   const r = b.getBoundingClientRect(), s = e.target.style;
   s.left = s.right = s.top = s.bottom = 'auto';
   if (b.closest('#side') && innerWidth > 700) { s.left = r.right + 12 + 'px'; s.bottom = Math.max(8, innerHeight - r.bottom) + 'px'; }
-  else { s.top = r.bottom + 8 + 'px'; if (r.left > innerWidth / 2) s.right = innerWidth - r.right + 'px'; else s.left = r.left + 'px'; }
+  else { s.top = r.bottom + 8 + 'px'; if (r.left > innerWidth / 2) s.right = innerWidth - r.right + 'px'; else s.left = Math.max(8, Math.min(r.left, innerWidth - 8 - (parseFloat(getComputedStyle(e.target).width) || 0))) + 'px'; }  // a phone: never past the right edge
 }, true);
 // "…": the secondary and destructive actions of a row or card, in a popover kept inside it, so its clicks reach the row's own handlers
 const DOTS = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg>';
@@ -1534,7 +1539,7 @@ function stepHtml(st, es, F, SS, info) {
     if (!f) return `<div class="pg">${head()}${empty(esc(aiT('Ainda sem roteiro. O Claude escreve depois que você escolhe a ideia.')), btn('', 'data-ask="script"', esc(aiT('Pedir o roteiro ao Claude'))))}</div>`;
     scr.file = f.name;
     const can = editable(st, f), nx = nextName(f, F.script);
-    const later = [['Voz', F.step.voice], ['Teste', F.step.test], ['Final', F.finals]].filter(([, x]) => x.length).map(([n]) => n);
+    const later = [['Voz', F.step.voice], ['Teste', F.step.test], ['Final', F.finals]].filter(([, x]) => x.length).map(([n]) => I18N.t(n));
     const pick = `<label class="field-inline"><span class="sr">Versão</span><select id="scr-ver"${scr.editing ? ' disabled' : ''}>${F.script.map(x => `<option value="${esc(x.name)}" title="${esc(x.name)}"${x === f ? ' selected' : ''}>${I18N.t('Versão')} ${x.name.match(/_v(\d+)\.\w+$/)?.[1] || 1} · ${hm(x.at)}</option>`).join('')}</select></label>`;
     const acts = scr.editing ? '' : (can ? btn('', 'id="scr-edit"', 'Editar') : '') + btn('', 'data-ask="change"', 'Pedir mudança');
     const body = scr.editing

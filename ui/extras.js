@@ -149,7 +149,7 @@ function upCorner() {
     if (upHide.has(k) || (!u.running && !u.error)) continue;
     let t = box.querySelector(`.toast.up[data-up="${CSS.escape(k)}"]`);
     if (!t) { t = document.createElement('div'); t.className = 'toast up'; t.dataset.up = k; box.append(t); }
-    const txt = u.running ? `YouTube: ${u.title} · ${u.pct < 100 ? u.pct + '%' : 'finalizando'}` : `Não postou ${u.title}: ${u.error}`;
+    const txt = u.running ? `YouTube: ${u.title} · ${u.pct < 100 ? u.pct + '%' : I18N.t('finalizando')}` : `Não postou ${u.title}: ${u.error}`;
     t.classList.toggle('err', !u.running);
     t.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><button class="toast-go" title="${esc(txt)}">${esc(txt)}</button>
       ${u.running ? `<progress class="yt-prog" max="100" value="${u.pct}"></progress>` : '<button class="toast-x ghost icon" aria-label="Fechar aviso"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'}`;

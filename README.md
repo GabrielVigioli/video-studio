@@ -36,6 +36,12 @@ A style is a ready-made kind of video. You can start in three ways:
 
 <img src="docs/screenshots/marketplace.png" alt="The Marketplace page with five video styles" width="100%">
 
+## New in 1.4.1
+
+- **Model at the top of the chat:** see which model you are using, and click to change it.
+- **English and Spanish:** many texts that were still in Portuguese are now translated.
+- **Episodes tab** goes back to the episode you just created.
+
 ## New in 1.4.0
 
 - **Marketplace** of ready-made styles.

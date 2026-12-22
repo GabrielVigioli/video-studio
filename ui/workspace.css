@@ -48,6 +48,10 @@ button.primary:not(:disabled) { box-shadow: inset 0 1px 0 #ffffff36, 0 1px 2px #
 .chat-head { height: 48px; }
 #chat-close { order: 5; flex: none; }
 #chat-who, .tally { overflow: hidden; text-overflow: ellipsis; }
+/* the chat label takes only the room left over; if there is none, a long model name gives way, then the name of the AI */
+#chat-who { flex: 1 1 0; }
+#chat-who:not(:empty) + .spacer { display: none; }
+#chat-convs, #chat-more { flex: none; }
 #chat .msgs { overflow-wrap: anywhere; }
 #setup .setup-list { margin-block: 8px; padding-inline: 16px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--border); }
 #setup .setup-list li { padding-block: 14px; }
@@ -133,7 +137,8 @@ button.primary:not(:disabled) { box-shadow: inset 0 1px 0 #ffffff36, 0 1px 2px #
   #chset .cs-key input { height: 40px; font-size: 16px; }
 }
 /* the chat's AI: its name, its model when it is not Claude, and why a message was not sent (app.js) */
-#chat-name { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+#chat-name { flex: 0 100000 auto; min-width: 52px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.chat-head #chat-model { flex: 0 10000000 auto; min-width: 48px; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; }
 #ai-model { min-width: 0; text-align: right; overflow-wrap: anywhere; color: var(--text); }
 #send[aria-disabled=true] { opacity: .5; cursor: default; }
 #send-note { margin: 8px 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }

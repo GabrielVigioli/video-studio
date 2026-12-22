@@ -951,7 +951,9 @@ window.Editor = (() => {
   async function musicNote() {  // one open note follows the music volume; back to 0 dB removes it
     const v = mix.db.music || 0, rg = range(), id = E.notes.find(n => n.id === E.musicNote && n.status === 'aberta')?.id;
     if (!v) { if (id) { await post('/api/note_delete', { ch: E.ch, slug: E.slug, id }); E.musicNote = null; loadNotes(); msg('Música de volta ao volume original. A nota dela saiu.'); } return; }
-    const text = `Música ${db(v)} dB ${rg ? `de ${fmt(rg[0])} a ${fmt(rg[1])}` : 'no vídeo todo'}`;
+    const at = rg ? { pt: `de ${fmt(rg[0])} a ${fmt(rg[1])}`, en: `from ${fmt(rg[0])} to ${fmt(rg[1])}`, es: `de ${fmt(rg[0])} a ${fmt(rg[1])}` }
+      : { pt: 'no vídeo todo', en: 'in the whole video', es: 'en todo el video' };
+    const text = `${{ en: 'Music', es: 'Música' }[I18N.lang] || 'Música'} ${db(v)} dB ${at[I18N.lang] || at.pt}`;  // a note is data (never re-translated): in the UI language
     const r = await post('/api/note', { ch: E.ch, slug: E.slug, note: id ? { id, text } : { video: E.tl.video.name, t0: rg?.[0] ?? 0, t1: rg?.[1] ?? 0, frame: frameAt(rg?.[0] ?? 0), text } });
     if (r.ok) { E.musicNote = (await r.json()).id; loadNotes(); msg(ready() ? 'Você ouve a música nesse volume agora. Virou uma nota para o Claude.' : 'Volume da música virou uma nota para o Claude.'); }
   }

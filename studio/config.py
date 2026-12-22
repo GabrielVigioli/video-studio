@@ -6,7 +6,7 @@ import editor, system
 import urllib.request
 import ipaddress, json, os, re
 
-VERSION = "1.4.0"  # the installer's AppVer says the same (test_support.py checks)
+VERSION = "1.4.1"  # the installer's AppVer says the same (test_support.py checks)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "ui")
 LOGS = os.path.join(ROOT, "logs")

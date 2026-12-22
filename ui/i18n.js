@@ -20,9 +20,10 @@
   for (const [k, v] of Object.entries(D)) {
     if (!k.includes('{}')) { exact.set(k, v); continue; }
     const parts = k.split('{}');
-    pats.push({ re: new RegExp('^' + parts.map(reEsc).join('(.*?)') + '$', 's'), v, lit: parts.reduce((a, b) => b.length > a.length ? b : a),
+    pats.push({ re: new RegExp('^' + parts.map(reEsc).join('(.*?)') + '$', 's'), v, lit: parts.reduce((a, b) => b.length > a.length ? b : a), len: parts.join('').length,
                 loose: parts.every(x => x.trim().length <= 3) });  // "{} de {}": its " de " alone does not prove a match
   }
+  pats.sort((a, b) => b.len - a.len);  // the most specific pattern wins: a short one never half-translates a longer sentence that has its own
   const one = (t, deep) => {  // whole-string match: exact, then a "{}" pattern
     let out = exact.get(t);
     if (out === undefined && /[:.]$/.test(t) && exact.has(t.slice(0, -1))) out = exact.get(t.slice(0, -1)) + t.slice(-1);  // "Análise.", "Roteiro:"

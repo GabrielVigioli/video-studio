@@ -86,6 +86,33 @@ class Place:
         self.dlg.locator('[data-close]').click()
         expect(self.dlg).not_to_be_visible()
 
+    def check_model(self, provider, named):
+        """The model beside the name: Claude's chosen one, or the one a native program names (hidden when it names none)."""
+        chip, model = self.q('#chat-model'), self.q('#model option:checked').text_content()
+        if provider != 'claude':
+            model = 'a-model-with-a-very-long-name-2026-12-21'
+            if not named: return expect(chip).not_to_be_visible()
+            self.page.evaluate('([p, m]) => { cs().aiModel = { p, m }; paintAi(); }', [provider, model])
+        expect(chip).to_have_text(model)
+        expect(chip).to_have_attribute('aria-label', re.compile(': ' + re.escape(model) + '$'))
+        wide = self.q('.chat-head').evaluate("el => el.scrollWidth > el.clientWidth || el.querySelector('#chat-more').getBoundingClientRect().right > innerWidth")
+        assert not wide, (self.name, provider, 'the chat header overflows sideways')
+        # exact widths: a fraction of a pixel is enough for the browser to draw "Opus 5…"
+        cut = self.page.evaluate('''ids => ids.filter(i => {
+            const e = document.querySelector(i), c = getComputedStyle(e), r = document.createRange();
+            r.selectNodeContents(e);
+            const end = e.getBoundingClientRect().right - parseFloat(c.paddingRight) - parseFloat(c.borderRightWidth);
+            return r.getBoundingClientRect().right > end + 0.05;
+        })''', ['#state'] + ['#chat-model'] * (provider == 'claude'))
+        assert not cut, (self.name, provider, 'cut short in the chat header', cut)
+        small = self.page.evaluate("['#chat-convs', '#chat-more', '#chat-close'].filter(i => document.querySelector(i).offsetWidth < 32)")
+        assert not small, (self.name, provider, 'squeezed buttons in the chat header', small)
+        chip.click()
+        expect(self.q('#chat-menu')).to_be_visible()
+        expect(self.q('#chat-menu')).to_be_in_viewport(ratio=1)
+        self.page.keyboard.press('Escape')
+        expect(self.q('#chat-menu')).not_to_be_visible()
+
     def check(self, provider, name=None):
         """The chat shows this provider; model and effort are Claude's only. Returns their values (None when native)."""
         self.chat(True)
@@ -95,6 +122,7 @@ class Place:
         expect(self.q('#chat')).to_have_attribute('aria-label', LABEL[provider])
         said = self.page.evaluate('ch => [studioProvider(ch), studioAssistant(ch)]', self.ch)
         assert said == [provider, label.text_content()], (self.name, provider, said)
+        self.check_model(provider, named=not name)
         self.q('#chat-more').click()
         expect(self.q('#chat-menu')).to_be_visible()  # else the controls below would be hidden for the wrong reason
         expect(self.q('#ch-settings')).to_be_visible()
@@ -111,6 +139,31 @@ class Place:
         self.page.keyboard.press('Escape')
         expect(self.q('#chat-menu')).not_to_be_visible()
         return values
+
+
+# texts whose first words also fit a shorter pattern of the dictionary: the longer one must win
+LONGEST = {'en': {'Volume do vídeo: 7 LUFS': 'Video loudness: 7 LUFS', 'Abrir 7 no Revisar': 'Open 7 in Review'},
+           'es': {'Volume do vídeo: 7 LUFS': 'Volumen del video: 7 LUFS', 'Nota em 7 neste ponto': 'Nota en 7 en este punto'}}
+# texts that used to stay in Portuguese
+ONCE_MISSING = 'Comparar vídeos', 'Pedir ideias ao Claude', 'Progresso do render'
+
+
+def check_texts(page, lang):
+    for text, want in LONGEST.get(lang, {}).items():
+        got = page.evaluate('t => I18N.t(t)', text)
+        assert got == want, (lang, text, got)
+    same = page.evaluate('ts => ts.filter(t => I18N.t(t) === t)', list(ONCE_MISSING))
+    assert lang == 'pt' or not same, (lang, 'not translated', same)
+
+
+def check_new_episode(page, ch):
+    """The Episódios tab goes back to an episode just created, unless another one was opened meanwhile."""
+    adopt = '''([ch, last]) => { stOf(ch + ':new'); store.set('ss.lastep.' + ch, last);
+        SSE.onmessage({ data: JSON.stringify({ ev: 'episode', k: ch + ':made', old: ch + ':new', slug: 'made' }) });
+        return store.get('ss.lastep.' + ch, ''); }'''
+    for last, want in ('', 'made'), ('another', 'another'):
+        got = page.evaluate(adopt, [ch, last])
+        assert got == want, ('new episode', last, got)
 
 
 def test_native(page, url, lang):
@@ -137,6 +190,7 @@ def test_native(page, url, lang):
     missing = page.evaluate("['studioProvider', 'studioAssistant'].filter(f => typeof window[f] !== 'function')")
     assert not missing, ('the page does not define', missing)
 
+    check_texts(page, lang)
     normal = {}
     for place in (channel, brand):
         place.visit()
@@ -166,6 +220,7 @@ def test_native(page, url, lang):
     assert saved == 'gemini_cli', ('new brand', saved)
     assert (channel.saved(), brand.saved()) == ('claude', 'claude'), 'the new brand changed another choice'
 
+    check_new_episode(page, 'starter')
     assert not forbidden, forbidden
     assert not BLOCKED, BLOCKED
     assert not errors, errors
