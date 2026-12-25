@@ -1,6 +1,8 @@
 """Checks for Marketplace setup, sample detection and actual editor render progress."""
 import _path  # noqa: F401  first: it finds the app
+import os
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -68,7 +70,19 @@ def main():
             assert run["code"] == 0 and channels.render_progress(run) is None
         for line in ("frame 23 of 80", "frame 101 (23/80)", "video.mp4: frame 23/80, 4 fps"):
             assert channels.FRAME_COUNT.findall(line) == [("23", "80")]
+    check_python_on_path()
     print("STYLE_SETUP_OK")
+
+
+def check_python_on_path():
+    """Off Windows the app's .venv comes first on PATH, once, and a system Python changes nothing."""
+    if os.name == "nt": return
+    with patch.dict(os.environ, {"PATH": "/usr/bin:/v/bin:/bin"}), patch.object(sys, "prefix", "/v"), patch.object(sys, "base_prefix", "/usr"):
+        pcsetup.fresh_path(); pcsetup.fresh_path()
+        assert os.environ["PATH"] == "/v/bin:/usr/bin:/bin", os.environ["PATH"]
+    with patch.dict(os.environ, {"PATH": "/usr/bin:/bin"}), patch.object(sys, "prefix", "/usr"), patch.object(sys, "base_prefix", "/usr"):
+        pcsetup.fresh_path()
+        assert os.environ["PATH"] == "/usr/bin:/bin"
 
 
 if __name__ == "__main__":

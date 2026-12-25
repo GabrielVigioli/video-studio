@@ -6,8 +6,14 @@ import contextlib, importlib.util, json, os, shutil, site, subprocess, sys, thre
 
 def fresh_path():
     """Adds the PATH saved in the registry: started by the installer, the app inherits the PATH from before the
-    installer added Claude Code and ffmpeg. Child processes (claude, ffmpeg) get it too."""
-    if os.name != "nt": return
+    installer added Claude Code and ffmpeg. Child processes (claude, ffmpeg) get it too.
+    macOS and Linux: puts the app's own .venv first, so the `python` that engines and skills tell Claude to run exists
+    (a Mac only has `python3`) and has the packages install.sh put there."""
+    if os.name != "nt":
+        if sys.prefix != sys.base_prefix:  # in a venv; a system Python's folder is on PATH already
+            first = os.path.join(sys.prefix, "bin")
+            os.environ["PATH"] = os.pathsep.join([first, *(d for d in os.environ.get("PATH", "").split(os.pathsep) if d and d != first)])
+        return
     import winreg
     parts = [os.environ.get("PATH", "")]
     for root, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
