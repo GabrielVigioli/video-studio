@@ -24,7 +24,9 @@ AUTH = {"at": 0.0, "v": (False, "")}  # `claude auth status`, asked at most ever
 FIXES = {}  # deps.ps1 step -> {"state": "running" | "ok" | "fail", "log": its failure line}
 FIX_STEPS = ("ffmpeg", "ytdlp", "claude", "login")  # the installer's own steps (installer/deps.ps1), run again from the page
 # plus "winget:<id>" for a package of PROGRAMS, so a channel's own program installs from the page too,
+# "brew:<program>" for the same programs on a Mac with Homebrew,
 # and "pip:<style>" for the Python packages a shipped style still lacks
+BREW_STEPS = {"ffmpeg": "ffmpeg", "ytdlp": "yt-dlp", "claude": "claude"}  # FIX_STEPS that Homebrew does on a Mac -> system.install_hint name
 INSTALLING = threading.Lock()  # one installer at a time: winget and pip both fail when two copies run together
 
 
@@ -62,28 +64,41 @@ def see_new_packages():
     importlib.invalidate_caches()
 
 
+def has_brew():
+    return system.PLATFORM == "darwin" and bool(shutil.which("brew"))
+
+
+def brew_cmd(step):
+    """The Homebrew command of a step on a Mac that has it, else []. The program comes from our own lists, never from a pack."""
+    name = step[5:] if step.startswith("brew:") else ""
+    program = BREW_STEPS.get(step) or (name if channels.PROGRAMS.get(name, {}).get("winget") else "")
+    return system.install_hint(program).split() if program and has_brew() else []
+
+
 def run_fix(step):
     """One installer step in the background; the page polls FIXES. "login" only opens Claude's login window."""
     style = step[4:] if step.startswith("pip:") else ""
     pkg = step[7:] if step.startswith("winget:") else ""
-    if step not in FIX_STEPS and style not in STYLES and pkg not in {h["winget"] for h in channels.PROGRAMS.values() if h.get("winget")}: raise ValueError("unknown step")
+    brew = brew_cmd(step)
+    if not brew and step not in FIX_STEPS and style not in STYLES and pkg not in {h["winget"] for h in channels.PROGRAMS.values() if h.get("winget")}: raise ValueError("unknown step")
     if system.PLATFORM != "win32" and step == "login":  # macOS/Linux: Claude's login in a terminal window, the browser opens on claude.ai
         system.new_console([sessions.claude_exe(), "auth", "login", "--claudeai"], "Claude login", os.path.expanduser("~"))
         FIXES[step] = {"state": "ok", "log": ""}; AUTH["at"] = 0
         return
-    if system.PLATFORM != "win32" and not style: raise ValueError("install it by hand: " + (system.install_hint(pkg and next((k for k, h in channels.PROGRAMS.items() if h.get("winget") == pkg), "")) or step))  # the buttons run winget and deps.ps1
+    if system.PLATFORM != "win32" and not style and not brew: raise ValueError("install it by hand: " + (system.install_hint(pkg and next((k for k, h in channels.PROGRAMS.items() if h.get("winget") == pkg), "")) or step))  # the buttons run winget and deps.ps1
     if (FIXES.get(step) or {}).get("state") == "running": return
     FIXES[step] = {"state": "running", "log": ""}
-    cmd = (pip_cmd(style) if style else ["winget", "install", "-e", "--id", pkg, "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] if pkg
+    cmd = (brew if brew else pip_cmd(style) if style else ["winget", "install", "-e", "--id", pkg, "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"] if pkg
            else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(config.ROOT, "installer", "deps.ps1"), "-Step", step])
+    quiet = {"stdin": subprocess.DEVNULL, "env": {**os.environ, "NONINTERACTIVE": "1"}} if brew else {}  # Homebrew never waits for an answer nobody sees
     def go():
         try:
             with INSTALLING if step != "login" else contextlib.nullcontext():
-                p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, creationflags=sessions.NOWIN)
+                p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=1800, creationflags=sessions.NOWIN, **quiet)
             ok, out = p.returncode == 0, p.stdout + p.stderr
         except Exception as e: ok, out = False, f"{type(e).__name__}: {e}"  # any error ends the step, or its button spins forever
-        fresh_path(); see_new_packages(); AUTH["at"] = 0
-        fail = [l for l in out.splitlines() if "FAILED" in l or l.startswith("ERROR:")]
+        fresh_path(); system.mac_path(); see_new_packages(); AUTH["at"] = 0
+        fail = [l for l in out.splitlines() if "FAILED" in l or l.startswith(("ERROR:", "Error:"))]  # pip, Homebrew
         FIXES[step] = {"state": "ok" if ok else "fail", "log": (fail[-1] if fail else out.strip()[-300:]) if not ok else ""}
     threading.Thread(target=go, daemon=True).start()
 
@@ -114,21 +129,24 @@ def style_checks():
 
 
 def program_fix(name):
-    """The run_fix step that installs this program, or "" (off Windows the page shows a command instead)."""
+    """The run_fix step that installs this program, or "" (on Linux, or a Mac without Homebrew, the page shows a command instead)."""
     h = channels.PROGRAMS.get(name, {})
+    if has_brew(): return h.get("fix") or ("brew:" + name if h.get("winget") else "")
     if system.PLATFORM != "win32": return ""
     return h.get("fix") or (f"winget:{h['winget']}" if h.get("winget") else "")
 
 
 def setup_state():
     """The Configuração page: the app's own tools, Claude's login and what each channel needs (programs, API keys)."""
+    system.mac_path()  # Homebrew installed while the app was open
     have = lambda *p: all(shutil.which(x) for x in p)
     login, email = claude_login()
-    win = system.PLATFORM == "win32"  # off Windows the page shows the brew/apt command (hint) instead of an install button
-    tools = [{"id": "claude", "ok": have("claude"), "fix": "claude" if win else "", "need": True, "hint": system.install_hint("claude")},
+    win = system.PLATFORM == "win32"
+    button = win or has_brew()  # without one the page shows the brew/apt command (hint) instead
+    tools = [{"id": "claude", "ok": have("claude"), "fix": "claude" if button else "", "need": True, "hint": system.install_hint("claude")},
              {"id": "login", "ok": login, "fix": "login", "need": True, "who": email},
-             {"id": "ffmpeg", "ok": have("ffmpeg", "ffprobe"), "fix": "ffmpeg" if win else "", "need": True, "hint": system.install_hint("ffmpeg")},
-             {"id": "ytdlp", "ok": have("yt-dlp"), "fix": "ytdlp" if win else "", "need": False, "hint": system.install_hint("yt-dlp")}]
+             {"id": "ffmpeg", "ok": have("ffmpeg", "ffprobe"), "fix": "ffmpeg" if button else "", "need": True, "hint": system.install_hint("ffmpeg")},
+             {"id": "ytdlp", "ok": have("yt-dlp"), "fix": "ytdlp" if button else "", "need": False, "hint": system.install_hint("yt-dlp")}]
     saved, chans, styles = config.load_keys(), [], style_checks()
     for c in config.CHANNELS:
         n = channels.needs_of(c) if os.path.isdir(c["cwd"]) else None
@@ -148,7 +166,8 @@ def setup_state():
             chans.append({"id": c["id"], "name": c["name"], "programs": progs, "readme": bool(engine_readme(c)),
                           "keys": [{"name": e, "ok": bool(os.environ.get(e)), "saved": e in saved} for e in n["env"]]})
     return {"tools": tools, "channels": chans, "styles": styles, "fixes": FIXES,
-            "ok": all(t["ok"] for t in tools if t["need"]), "winget": not win or have("winget")}
+            "ok": all(t["ok"] for t in tools if t["need"]), "winget": not win or have("winget"),
+            "brew": has_brew() if system.PLATFORM == "darwin" else None}  # None: not a Mac
 
 
 def engine_readme(c):

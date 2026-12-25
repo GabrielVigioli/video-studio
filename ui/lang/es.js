@@ -1145,6 +1145,8 @@
 "Cole a chave": "Pega la clave",
 "Não salvou a chave.": "No se guardó la clave.",
 "Como resolver": "Cómo resolverlo",
+"Instale por aqui: o app usa o Homebrew, o instalador de programas do Mac.": "Instálalo desde aquí: la app usa Homebrew, el instalador de programas de Mac.",
+"Falta o Homebrew (o instalador de programas do Mac). Instale pelo site brew.sh e volte aqui.": "Falta Homebrew (el instalador de programas de Mac). Instálalo desde brew.sh y vuelve aquí.",
 "Instale por aqui: o app usa o winget, o instalador do Windows.": "Instálalo desde aquí: la app usa winget, el instalador de Windows.",
 "Abra o login do Claude neste PC.": "Abre el inicio de sesión de Claude en este PC.",
 "Ou baixe do site oficial e instale como qualquer programa.": "O descárgalo del sitio oficial e instálalo como cualquier programa.",

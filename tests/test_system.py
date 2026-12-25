@@ -72,7 +72,20 @@ def test_hint():
     assert h("win32", "nope") == ""
     assert h("darwin", "ffmpeg") == "brew install ffmpeg" and h("linux", "ffmpeg") == "sudo apt install ffmpeg"
     assert h("darwin", "ffprobe") == "brew install ffmpeg" and h("linux", "node") == "sudo apt install nodejs"
-    assert "claude-code" in h("linux", "claude")
+    assert "claude-code" in h("linux", "claude") and h("darwin", "claude") == "brew install --cask claude-code"
+
+
+def test_mac_path():
+    real = system.os.path.isdir
+    system.os.path.isdir = lambda d: d == "/opt/homebrew/bin"
+    def path(plat):
+        old = os.environ["PATH"]; os.environ["PATH"] = os.pathsep.join(["/usr/bin", "/bin"])
+        try: calls(plat, twice); return seen[-1]
+        finally: os.environ["PATH"] = old
+    seen = []
+    def twice(): system.mac_path(); system.mac_path(); seen.append(os.environ["PATH"].split(os.pathsep))
+    try: assert path("darwin") == ["/usr/bin", "/bin", "/opt/homebrew/bin"] and path("linux") == ["/usr/bin", "/bin"]
+    finally: system.os.path.isdir = real
 
 
 if __name__ == "__main__":

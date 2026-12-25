@@ -44,7 +44,7 @@ There is no setup wizard yet: `install.sh` checks what is missing, tells you the
 
 Differences from Windows:
 
-- The **Setup** page shows the `brew` or `apt` command for a missing program instead of an install button.
+- On a Mac the **Setup** page installs missing programs with [Homebrew](https://brew.sh). On Linux, or without Homebrew, it shows the command to run.
 - The example channel speaks with Piper: the first voice run downloads it (about 60 MB). The 3D scenes use Playwright's Chromium instead of Edge.
 - On Linux without a working app window (no Qt/GTK web view), the app opens in your browser instead. `./start.sh --browser` does that on purpose.
 - If Chromium fails to start on Linux, install its system libraries once: `sudo .venv/bin/python -m playwright install-deps chromium`.
