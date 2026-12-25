@@ -39,8 +39,10 @@ There is no setup wizard yet: `install.sh` checks what is missing, tells you the
    ./install.sh
    ```
 
+   On a Mac you can double-click `start.command` instead: the first time it runs `install.sh`, then it opens the app. If you downloaded the ZIP, macOS blocks the file at first: allow it in **System Settings › Privacy & Security › Open Anyway**.
+
    It makes `.venv`, installs `pywebview` (with Qt's web view on Linux) and `playwright` with its Chromium, and writes `start.sh`.
-3. Start the app with `./start.sh`. The first time, the **Setup** page checks the Claude login: click **Connect to Claude** and a Terminal window opens the sign-in.
+3. Start the app with `./start.sh`, or on a Mac double-click `start.command` in Finder. The first time, the **Setup** page checks the Claude login: click **Connect to Claude** and a Terminal window opens the sign-in.
 
 Differences from Windows:
 
