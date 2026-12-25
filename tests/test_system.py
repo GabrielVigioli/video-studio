@@ -65,6 +65,22 @@ def test_language():
     assert lang(LANG="en_US", LC_ALL="pt_PT") == "pt"  # LC_ALL wins
 
 
+def test_mac_language():
+    old = system.subprocess.run
+    def lang(out, **env):
+        def run(argv, **k):
+            assert argv == ["defaults", "read", "-g", "AppleLanguages"]
+            if out is None: raise OSError("no defaults")
+            return system.subprocess.CompletedProcess(argv, 0, out, "")
+        system.subprocess.run = run
+        try: return calls("darwin", system.ui_language, env=env)[1]
+        finally: system.subprocess.run = old
+    assert lang('(\n    "pt-BR",\n    "en-US"\n)\n') == "pt"
+    assert lang("(\n    es\n)\n") == "es"  # one language: no quotes
+    assert lang('(\n    "en-GB"\n)\n', LANG="pt_BR.UTF-8") == "en"  # System Settings wins over the terminal's LANG
+    assert lang("", LANG="es_ES.UTF-8") == "es" and lang(None, LANG="pt_BR.UTF-8") == "pt" and lang(None) == "en"
+
+
 def test_hint():
     h = lambda plat, p: calls(plat, system.install_hint, p)[1]
     assert h("win32", "ffmpeg") == "winget install -e --id Gyan.FFmpeg --source winget"

@@ -56,6 +56,14 @@ def alert(title, text):
     else: print(f"{title}: {text}", file=sys.stderr)
 
 
+def _mac_language():
+    """The first language of System Settings, like "pt-BR"; "" if it can't be read. LANG alone is not enough on a Mac:
+    it is empty in an app opened from Finder."""
+    try: out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError): return ""
+    return next((l.strip(' ",') for l in out.splitlines() if l.strip(' ",()')), "")
+
+
 def ui_language():
     """"pt", "es" or "en": the OS language, the first value of the app's language picker."""
     if PLATFORM == "win32":
@@ -63,7 +71,8 @@ def ui_language():
             import ctypes
             return {0x16: "pt", 0x0A: "es"}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, "en")
         except (AttributeError, OSError): return "en"
-    loc = next((os.environ[k] for k in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(k)), "")
+    loc = _mac_language() if PLATFORM == "darwin" else ""
+    loc = loc or next((os.environ[k] for k in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(k)), "")
     return {"pt": "pt", "es": "es"}.get(loc[:2].lower(), "en")
 
 
