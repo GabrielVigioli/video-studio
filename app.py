@@ -178,6 +178,7 @@ def temp_alarm(topic):
 def main():
     os.makedirs(config.ENTREGAS, exist_ok=True)
     pcsetup.fresh_path()
+    system.mac_path()
     if "--remote" in sys.argv: return remote_setup()
     support.start_log()
     pack = support.pack_argument(sys.argv[1:])

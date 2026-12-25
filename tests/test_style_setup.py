@@ -30,8 +30,48 @@ def check_install_button():
     assert pcsetup.FIXES.pop("pip:explained3d") == {"state": "fail", "log": "ERROR: No space left"}
 
 
+def check_homebrew():
+    """On a Mac with Homebrew the buttons run brew, only for our own programs. Without it, or on Linux, there is no button."""
+    def on(plat, brew):
+        return (patch.object(pcsetup.system, "PLATFORM", plat), patch.object(pcsetup.system, "mac_path"),
+                patch.object(pcsetup.shutil, "which", lambda p: "/opt/homebrew/bin/brew" if p == "brew" and brew else None),
+                patch.object(pcsetup, "claude_login", return_value=(False, "")), patch.object(channels, "find_program", return_value=""))
+    def state(plat, brew):
+        a, b, c, d, e = on(plat, brew)
+        with a, b, c, d, e:
+            s = pcsetup.setup_state()
+            return s["brew"], [t["fix"] for t in s["tools"] if t["id"] != "login"], pcsetup.program_fix("blender"), pcsetup.program_fix("msedge")
+    assert state("darwin", True) == (True, ["claude", "ffmpeg", "ytdlp"], "brew:blender", "")
+    assert state("darwin", False) == (False, ["", "", ""], "", "")
+    assert state("linux", True) == (None, ["", "", ""], "", "")
+    ran = []
+    def fake(cmd, **k):
+        ran.append((cmd, k)); return subprocess.CompletedProcess(cmd, 1, "", "Error: No such keg\nmore text\n")
+    a, b, c, d, e = on("darwin", True)
+    with a, b, c, d, e, patch.object(pcsetup.subprocess, "run", fake):
+        for bad in ("brew:", "brew:evil", "brew:msedge", "brew:--cask"):
+            try: pcsetup.run_fix(bad)
+            except ValueError: continue
+            raise AssertionError(f"accepted {bad!r}")
+        for step in ("ffmpeg", "ytdlp", "claude", "brew:blender", "brew:npx"):
+            pcsetup.run_fix(step)
+            for _ in range(100):
+                if pcsetup.FIXES[step]["state"] != "running": break
+                time.sleep(.03)
+            assert pcsetup.FIXES.pop(step) == {"state": "fail", "log": "Error: No such keg"}
+    assert [" ".join(cmd) for cmd, _ in ran] == ["brew install ffmpeg", "brew install yt-dlp", "brew install --cask claude-code",
+                                                 "brew install blender", "brew install nodejs"], ran
+    assert all(k["env"]["NONINTERACTIVE"] == "1" and k["stdin"] == subprocess.DEVNULL for _, k in ran)
+    a, b, c, d, e = on("linux", True)
+    with a, b, c, d, e:
+        try: pcsetup.run_fix("ffmpeg")
+        except ValueError as x: assert "sudo apt install" in str(x) or "by hand" in str(x)
+        else: raise AssertionError("Linux ran an installer")
+
+
 def main():
     check_install_button()
+    check_homebrew()
     with patch.object(channels, "find_program", side_effect=lambda p: "" if p == "blender" else p), \
          patch("importlib.util.find_spec", side_effect=lambda m: None if m == "cv2" else True):
         checks = pcsetup.style_checks()

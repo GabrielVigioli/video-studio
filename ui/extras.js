@@ -571,7 +571,7 @@ function howTo(s, { fix = '', url = '', readme = '', hint = '', label = 'Instala
   const f = s.fixes[fix] || {}, run = f.state === 'running';
   const steps = [
     !fix && hint && `<li><span>${I18N.t('Rode no Terminal:')}</span><code class="setup-var">${esc(hint)}</code></li>`,
-    fix && `<li><span>${I18N.t(fix === 'login' ? 'Abra o login do Claude neste PC.' : fix.startsWith('pip:') ? 'Instale por aqui: o app baixa os pacotes do Python para a sua conta neste PC.' : 'Instale por aqui: o app usa o winget, o instalador do Windows.')}</span>
+    fix && `<li><span>${I18N.t(fix === 'login' ? 'Abra o login do Claude neste PC.' : fix.startsWith('pip:') ? 'Instale por aqui: o app baixa os pacotes do Python para a sua conta neste PC.' : s.brew ? 'Instale por aqui: o app usa o Homebrew, o instalador de programas do Mac.' : 'Instale por aqui: o app usa o winget, o instalador do Windows.')}</span>
       ${run ? `<span class="setup-run">${I18N.t(fix === 'login' ? 'Abrindo o login…' : 'Instalando… pode levar alguns minutos')}</span>`
         : `<button class="primary small" data-fix="${esc(fix)}">${I18N.t(f.state === 'fail' ? 'Tentar de novo' : label)}</button>`}
       ${f.state === 'fail' ? `<small class="nf-err">${esc(f.log || I18N.t('Não deu certo.'))}</small>` : ''}</li>`,
@@ -630,6 +630,7 @@ function setupHtml(s) {
       <button class="small" data-go="recheck">${I18N.t('Verificar de novo')}</button></div>
     ${setupErr ? `<p class="nf-err" role="alert">${I18N.t('A última verificação falhou.')}</p>` : ''}
     ${s.winget ? '' : `<p class="nf-err">${I18N.t('Falta o winget (o instalador do Windows). Instale "App Installer" pela Microsoft Store e volte aqui.')}</p>`}
+    ${s.brew === false && s.tools.some(t => !t.ok && t.hint) ? `<p class="nf-err">${I18N.t('Falta o Homebrew (o instalador de programas do Mac). Instale pelo site brew.sh e volte aqui.')}</p>` : ''}
     <details class="panel"${nFirst < first.length ? ' open' : ''}><summary><h3>${I18N.t(nFirst < first.length ? 'Primeiros passos' : 'Primeiros passos concluídos')}<span class="count${nFirst < first.length ? '' : ' done'}">${I18N.t(`${nFirst} de ${first.length}`)}</span></h3></summary>
       <ol class="setup-list">${first.map(([ok, n, d, a], i) => setupLine(ok, I18N.t(n), I18N.t(d), a, '', false, i + 1)).join('')}${ytLine}</ol></details>
     <section class="panel"><h3>${I18N.t('Programas deste PC')}</h3>

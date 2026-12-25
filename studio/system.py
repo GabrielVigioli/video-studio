@@ -76,6 +76,17 @@ def ui_language():
     return {"pt": "pt", "es": "es"}.get(loc[:2].lower(), "en")
 
 
+MAC_BIN = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin")  # Homebrew (Apple chip, Intel) and Claude Code's own installer
+
+
+def mac_path():
+    """macOS: adds the folders programs install to. An app opened from Finder, or one that was open when Homebrew was
+    installed, does not have them on PATH."""
+    if PLATFORM != "darwin": return
+    have = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+    os.environ["PATH"] = os.pathsep.join(have + [d for d in map(os.path.expanduser, MAC_BIN) if d not in have and os.path.isdir(d)])
+
+
 def install_hint(program):
     """A command the user can paste to install a program, "" when unknown."""
     if PLATFORM == "win32":
@@ -83,5 +94,6 @@ def install_hint(program):
         wid = WINGET.get(program) or channels.PROGRAMS.get(program, {}).get("winget")
         return f"winget install -e --id {wid} --source winget" if wid else ""
     pkg = {"node": "nodejs", "npx": "nodejs", "python": "python3", "ffprobe": "ffmpeg", "claude": ""}.get(program, program)
+    if program == "claude" and PLATFORM == "darwin": return "brew install --cask claude-code"
     if program == "claude": return "npm install -g @anthropic-ai/claude-code"
     return ("brew install " if PLATFORM == "darwin" else "sudo apt install ") + pkg

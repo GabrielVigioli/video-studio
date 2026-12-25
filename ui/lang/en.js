@@ -1184,6 +1184,8 @@
 "Cole a chave": "Paste the key",
 "Não salvou a chave.": "The key was not saved.",
 "Como resolver": "How to fix it",
+"Instale por aqui: o app usa o Homebrew, o instalador de programas do Mac.": "Install it from here: the app uses Homebrew, the program installer for the Mac.",
+"Falta o Homebrew (o instalador de programas do Mac). Instale pelo site brew.sh e volte aqui.": "Homebrew (the program installer for the Mac) is missing. Install it from brew.sh and come back here.",
 "Instale por aqui: o app usa o winget, o instalador do Windows.": "Install it from here: the app uses winget, the Windows installer.",
 "Abra o login do Claude neste PC.": "Open the Claude login on this PC.",
 "Ou baixe do site oficial e instale como qualquer programa.": "Or download it from the official site and install it like any program.",
